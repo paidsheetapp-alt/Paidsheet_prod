@@ -2,11 +2,14 @@ import { Button } from "@/components/ui/button";
 import { Wordmark, PaidSheetLogo } from "@/components/Brand";
 import { LogOut, Sparkles } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import type { User } from "@supabase/supabase-js";
 
-export const HomePlaceholder = ({ user, onSignOut }: { user: User; onSignOut: () => void }) => {
+export const HomePlaceholder = ({ user, onSignOut }: { user: { email?: string | null }; onSignOut: () => void }) => {
   const handleSignOut = async () => {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut().catch(() => {});
+    try {
+      sessionStorage.removeItem("demo_email");
+      sessionStorage.removeItem("demo_profile");
+    } catch {}
     onSignOut();
   };
 
