@@ -4,6 +4,7 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { ArrowLeft, KeyRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { DEMO_MODE, DEMO_OTP } from "@/lib/demo";
 
 export const OtpVerifyScreen = ({
   email,
@@ -27,6 +28,19 @@ export const OtpVerifyScreen = ({
   const verify = async (token: string) => {
     setLoading(true);
     try {
+      if (DEMO_MODE) {
+        if (token !== DEMO_OTP) {
+          toast.error(`Demo code is ${DEMO_OTP}`);
+          setCode("");
+          return;
+        }
+        try {
+          sessionStorage.setItem("demo_email", email);
+        } catch {}
+        toast.success("Verified! (demo)");
+        onVerified();
+        return;
+      }
       const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
       if (error) {
         toast.error(error.message || "Invalid code");
@@ -46,6 +60,11 @@ export const OtpVerifyScreen = ({
   };
 
   const resend = async () => {
+    if (DEMO_MODE) {
+      toast.success(`Demo code: ${DEMO_OTP}`);
+      setResendIn(45);
+      return;
+    }
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: { shouldCreateUser: true, emailRedirectTo: window.location.origin },

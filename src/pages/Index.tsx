@@ -7,6 +7,7 @@ import { EmailEntryScreen } from "@/components/onboarding/EmailEntryScreen";
 import { OtpVerifyScreen } from "@/components/onboarding/OtpVerifyScreen";
 import { ProfileSetupScreen } from "@/components/onboarding/ProfileSetupScreen";
 import { HomePlaceholder } from "@/components/HomePlaceholder";
+import { DEMO_MODE } from "@/lib/demo";
 
 type Step = "splash" | "welcome" | "email" | "otp" | "profile" | "home";
 
@@ -16,7 +17,6 @@ const Index = () => {
   const [pendingEmail, setPendingEmail] = useState("");
   const [bootChecked, setBootChecked] = useState(false);
 
-  // Listen for auth changes
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => {
       setSession(s);
@@ -28,17 +28,25 @@ const Index = () => {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // After splash + boot, route based on session + profile completeness
-  useEffect(() => {
-    if (step !== "splash" || !bootChecked) return;
-  }, [step, bootChecked]);
-
   const handleSplashDone = async () => {
+    if (DEMO_MODE) {
+      const profile = sessionStorage.getItem("demo_profile");
+      const email = sessionStorage.getItem("demo_email");
+      if (profile) {
+        setPendingEmail(email ?? "");
+        setStep("home");
+      } else if (email) {
+        setPendingEmail(email);
+        setStep("profile");
+      } else {
+        setStep("welcome");
+      }
+      return;
+    }
     if (!session) {
       setStep("welcome");
       return;
     }
-    // Has session — check if profile is complete
     const { data } = await supabase
       .from("profiles")
       .select("full_name, year, branch")
@@ -91,8 +99,9 @@ const Index = () => {
     );
   }
 
-  if (session) {
-    return <HomePlaceholder user={session.user} onSignOut={() => setStep("welcome")} />;
+  if (DEMO_MODE || session) {
+    const email = session?.user.email ?? pendingEmail;
+    return <HomePlaceholder user={{ email }} onSignOut={() => setStep("welcome")} />;
   }
 
   return null;
