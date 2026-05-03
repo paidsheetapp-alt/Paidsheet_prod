@@ -28,6 +28,19 @@ export const OtpVerifyScreen = ({
   const verify = async (token: string) => {
     setLoading(true);
     try {
+      if (DEMO_MODE) {
+        if (token !== DEMO_OTP) {
+          toast.error(`Demo code is ${DEMO_OTP}`);
+          setCode("");
+          return;
+        }
+        try {
+          sessionStorage.setItem("demo_email", email);
+        } catch {}
+        toast.success("Verified! (demo)");
+        onVerified();
+        return;
+      }
       const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
       if (error) {
         toast.error(error.message || "Invalid code");
