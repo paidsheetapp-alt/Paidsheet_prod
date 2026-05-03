@@ -60,6 +60,11 @@ export const OtpVerifyScreen = ({
   };
 
   const resend = async () => {
+    if (DEMO_MODE) {
+      toast.success(`Demo code: ${DEMO_OTP}`);
+      setResendIn(45);
+      return;
+    }
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: { shouldCreateUser: true, emailRedirectTo: window.location.origin },
