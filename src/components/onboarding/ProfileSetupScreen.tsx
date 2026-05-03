@@ -47,6 +47,17 @@ export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onCom
     if (!isValid || loading) return;
     setLoading(true);
     try {
+      if (DEMO_MODE) {
+        try {
+          sessionStorage.setItem(
+            "demo_profile",
+            JSON.stringify({ full_name: fullName.trim(), year, branch, bio: bio.trim() || null, email }),
+          );
+        } catch {}
+        toast.success("Profile created! (demo)");
+        onComplete();
+        return;
+      }
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         toast.error("Session expired");
