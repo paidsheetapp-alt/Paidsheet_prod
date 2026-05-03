@@ -5,6 +5,7 @@ import { Wordmark } from "@/components/Brand";
 import { ArrowLeft, Mail, ShieldCheck } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { DEMO_MODE, DEMO_OTP } from "@/lib/demo";
 
 const DTU_DOMAIN = "@dtu.ac.in";
 
