@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { SplashScreen } from "@/components/onboarding/SplashScreen";
@@ -6,68 +7,45 @@ import { WelcomeCarousel } from "@/components/onboarding/WelcomeCarousel";
 import { EmailEntryScreen } from "@/components/onboarding/EmailEntryScreen";
 import { OtpVerifyScreen } from "@/components/onboarding/OtpVerifyScreen";
 import { ProfileSetupScreen } from "@/components/onboarding/ProfileSetupScreen";
-import { HomePlaceholder } from "@/components/HomePlaceholder";
-import { DEMO_MODE } from "@/lib/demo";
 
-type Step = "splash" | "welcome" | "email" | "otp" | "profile" | "home";
+type Step = "splash" | "welcome" | "email" | "otp" | "profile";
 
 const Index = () => {
+  const navigate = useNavigate();
   const [step, setStep] = useState<Step>("splash");
   const [session, setSession] = useState<Session | null>(null);
   const [pendingEmail, setPendingEmail] = useState("");
-  const [bootChecked, setBootChecked] = useState(false);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_evt, s) => {
-      setSession(s);
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setBootChecked(true);
-    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  const handleSplashDone = async () => {
-    if (DEMO_MODE) {
-      const profile = sessionStorage.getItem("demo_profile");
-      const email = sessionStorage.getItem("demo_email");
-      if (profile) {
-        setPendingEmail(email ?? "");
-        setStep("home");
-      } else if (email) {
-        setPendingEmail(email);
-        setStep("profile");
-      } else {
-        setStep("welcome");
-      }
-      return;
-    }
-    if (!session) {
-      setStep("welcome");
-      return;
-    }
+  const routeAfterAuth = async (s: Session) => {
     const { data } = await supabase
       .from("profiles")
-      .select("full_name, year, branch")
-      .eq("id", session.user.id)
+      .select("full_name, year, branch, role")
+      .eq("id", s.user.id)
       .maybeSingle();
-    if (!data?.full_name || !data?.year || !data?.branch) {
-      setPendingEmail(session.user.email ?? "");
+    if (!data?.full_name || !data?.year || !data?.branch || !data?.role) {
+      setPendingEmail(s.user.email ?? "");
       setStep("profile");
     } else {
-      setStep("home");
+      navigate(data.role === "doer" ? "/browse" : "/my-tasks", { replace: true });
     }
   };
 
-  if (step === "splash") {
-    return <SplashScreen onDone={handleSplashDone} />;
-  }
+  const handleSplashDone = async () => {
+    if (session) {
+      await routeAfterAuth(session);
+    } else {
+      setStep("welcome");
+    }
+  };
 
-  if (step === "welcome") {
-    return <WelcomeCarousel onContinue={() => setStep("email")} />;
-  }
-
+  if (step === "splash") return <SplashScreen onDone={handleSplashDone} />;
+  if (step === "welcome") return <WelcomeCarousel onContinue={() => setStep("email")} />;
   if (step === "email") {
     return (
       <EmailEntryScreen
@@ -79,31 +57,30 @@ const Index = () => {
       />
     );
   }
-
   if (step === "otp") {
     return (
       <OtpVerifyScreen
         email={pendingEmail}
-        onVerified={() => setStep("profile")}
+        onVerified={async () => {
+          const { data } = await supabase.auth.getSession();
+          if (data.session) await routeAfterAuth(data.session);
+          else setStep("profile");
+        }}
         onBack={() => setStep("email")}
       />
     );
   }
-
   if (step === "profile") {
     return (
       <ProfileSetupScreen
         email={pendingEmail || session?.user.email || ""}
-        onComplete={() => setStep("home")}
+        onComplete={async () => {
+          const { data } = await supabase.auth.getSession();
+          if (data.session) await routeAfterAuth(data.session);
+        }}
       />
     );
   }
-
-  if (DEMO_MODE || session) {
-    const email = session?.user.email ?? pendingEmail;
-    return <HomePlaceholder user={{ email }} onSignOut={() => setStep("welcome")} />;
-  }
-
   return null;
 };
 
