@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import { AppLayout } from "@/components/AppLayout";
+import { AuthGuard } from "@/components/AuthGuard";
 import Browse from "./pages/Browse";
 import MyTasks from "./pages/MyTasks";
 import PostTask from "./pages/PostTask";
@@ -30,9 +31,9 @@ const App = () => (
             <Route path="/post-task" element={<PostTask />} />
             <Route path="/task/:id" element={<TaskDetail />} />
             <Route path="/chats" element={<Chats />} />
-            <Route path="/chat/:id" element={<ChatRoom />} />
             <Route path="/profile" element={<Profile />} />
           </Route>
+          <Route path="/chat/:id" element={<AuthGuard><ChatRoom /></AuthGuard>} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
