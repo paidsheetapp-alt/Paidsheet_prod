@@ -1,3 +1,3 @@
-// Demo mode: bypass real backend auth. Toggle off to restore Supabase OTP.
-export const DEMO_MODE = true;
+// Demo mode disabled — v1 uses real Supabase auth, tasks, bids, chat.
+export const DEMO_MODE = false;
 export const DEMO_OTP = "123456";
