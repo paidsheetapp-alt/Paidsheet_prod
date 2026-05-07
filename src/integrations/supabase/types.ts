@@ -14,6 +14,121 @@ export type Database = {
   }
   public: {
     Tables: {
+      bids: {
+        Row: {
+          amount: number
+          created_at: string
+          doer_id: string
+          id: string
+          message: string | null
+          status: string
+          task_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          doer_id: string
+          id?: string
+          message?: string | null
+          status?: string
+          task_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          doer_id?: string
+          id?: string
+          message?: string | null
+          status?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bids_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      conversations: {
+        Row: {
+          asker_id: string
+          bid_id: string
+          created_at: string
+          doer_id: string
+          id: string
+          task_id: string
+        }
+        Insert: {
+          asker_id: string
+          bid_id: string
+          created_at?: string
+          doer_id: string
+          id?: string
+          task_id: string
+        }
+        Update: {
+          asker_id?: string
+          bid_id?: string
+          created_at?: string
+          doer_id?: string
+          id?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conversations_bid_id_fkey"
+            columns: ["bid_id"]
+            isOneToOne: false
+            referencedRelation: "bids"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversations_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: true
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      messages: {
+        Row: {
+          content: string | null
+          conversation_id: string
+          created_at: string
+          id: string
+          image_url: string | null
+          sender_id: string
+        }
+        Insert: {
+          content?: string | null
+          conversation_id: string
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          sender_id: string
+        }
+        Update: {
+          content?: string | null
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          image_url?: string | null
+          sender_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -22,6 +137,7 @@ export type Database = {
           created_at: string
           full_name: string | null
           id: string
+          role: string | null
           roll_number: string | null
           updated_at: string
           year: string | null
@@ -33,6 +149,7 @@ export type Database = {
           created_at?: string
           full_name?: string | null
           id: string
+          role?: string | null
           roll_number?: string | null
           updated_at?: string
           year?: string | null
@@ -44,9 +161,46 @@ export type Database = {
           created_at?: string
           full_name?: string | null
           id?: string
+          role?: string | null
           roll_number?: string | null
           updated_at?: string
           year?: string | null
+        }
+        Relationships: []
+      }
+      tasks: {
+        Row: {
+          accepted_bid_id: string | null
+          asker_id: string
+          base_amount: number
+          created_at: string
+          description: string | null
+          id: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          accepted_bid_id?: string | null
+          asker_id: string
+          base_amount: number
+          created_at?: string
+          description?: string | null
+          id?: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          accepted_bid_id?: string | null
+          asker_id?: string
+          base_amount?: number
+          created_at?: string
+          description?: string | null
+          id?: string
+          status?: string
+          title?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -55,7 +209,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      accept_bid: { Args: { _bid_id: string }; Returns: string }
+      is_conversation_participant: {
+        Args: { _conv: string; _user: string }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never

@@ -5,6 +5,15 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
+import { AppLayout } from "@/components/AppLayout";
+import { AuthGuard } from "@/components/AuthGuard";
+import Browse from "./pages/Browse";
+import MyTasks from "./pages/MyTasks";
+import PostTask from "./pages/PostTask";
+import TaskDetail from "./pages/TaskDetail";
+import Chats from "./pages/Chats";
+import ChatRoom from "./pages/ChatRoom";
+import Profile from "./pages/Profile";
 
 const queryClient = new QueryClient();
 
@@ -16,7 +25,15 @@ const App = () => (
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+          <Route element={<AppLayout />}>
+            <Route path="/browse" element={<Browse />} />
+            <Route path="/my-tasks" element={<MyTasks />} />
+            <Route path="/post-task" element={<PostTask />} />
+            <Route path="/task/:id" element={<TaskDetail />} />
+            <Route path="/chats" element={<Chats />} />
+            <Route path="/profile" element={<Profile />} />
+          </Route>
+          <Route path="/chat/:id" element={<AuthGuard><ChatRoom /></AuthGuard>} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

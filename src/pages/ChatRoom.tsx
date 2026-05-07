@@ -1,0 +1,214 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { ArrowLeft, ImageIcon, Send } from "lucide-react";
+import { toast } from "sonner";
+
+type Msg = {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  content: string | null;
+  image_url: string | null;
+  created_at: string;
+};
+
+const ChatRoom = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [me, setMe] = useState<string | null>(null);
+  const [conv, setConv] = useState<any>(null);
+  const [other, setOther] = useState<{ full_name: string | null } | null>(null);
+  const [task, setTask] = useState<{ title: string; base_amount: number } | null>(null);
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const init = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user || !id) return;
+      setMe(user.id);
+      const { data: c } = await supabase.from("conversations").select("*").eq("id", id).maybeSingle();
+      if (!c) {
+        toast.error("Conversation not found");
+        navigate("/chats", { replace: true });
+        return;
+      }
+      setConv(c);
+      const otherId = c.asker_id === user.id ? c.doer_id : c.asker_id;
+      const [{ data: prof }, { data: t }] = await Promise.all([
+        supabase.from("profiles").select("full_name").eq("id", otherId).maybeSingle(),
+        supabase.from("tasks").select("title, base_amount").eq("id", c.task_id).maybeSingle(),
+      ]);
+      setOther(prof);
+      setTask(t as any);
+      const { data: m } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("conversation_id", id)
+        .order("created_at", { ascending: true });
+      setMsgs((m ?? []) as Msg[]);
+    };
+    init();
+
+    const ch = supabase
+      .channel(`chat-${id}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${id}` },
+        (payload) => {
+          setMsgs((prev) => [...prev, payload.new as Msg]);
+        },
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+  }, [id, navigate]);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+  }, [msgs]);
+
+  const send = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const content = text.trim();
+    if (!content || sending || !id || !me) return;
+    setSending(true);
+    setText("");
+    const { error } = await supabase.from("messages").insert({
+      conversation_id: id,
+      sender_id: me,
+      content,
+    });
+    setSending(false);
+    if (error) toast.error(error.message);
+  };
+
+  const uploadImage = async (file: File) => {
+    if (!me || !id) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please pick an image");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("Image must be under 5MB");
+      return;
+    }
+    setUploading(true);
+    const ext = file.name.split(".").pop() || "jpg";
+    const path = `${me}/${id}/${Date.now()}.${ext}`;
+    const { error: upErr } = await supabase.storage.from("chat-images").upload(path, file, {
+      contentType: file.type,
+    });
+    if (upErr) {
+      setUploading(false);
+      toast.error(upErr.message);
+      return;
+    }
+    const { data: pub } = supabase.storage.from("chat-images").getPublicUrl(path);
+    const { error } = await supabase.from("messages").insert({
+      conversation_id: id,
+      sender_id: me,
+      image_url: pub.publicUrl,
+    });
+    setUploading(false);
+    if (error) toast.error(error.message);
+  };
+
+  const initials = (other?.full_name ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("");
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border/60 bg-background/90 px-4 py-3 backdrop-blur">
+        <button onClick={() => navigate(-1)} className="rounded-full p-2 hover:bg-muted">
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+        <Avatar className="h-9 w-9 border border-primary/20 bg-gradient-gold-soft">
+          <AvatarFallback className="bg-transparent text-xs font-semibold text-primary">{initials || "?"}</AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold leading-tight">{other?.full_name ?? "Student"}</p>
+          <p className="truncate text-xs text-muted-foreground">{task?.title}</p>
+        </div>
+      </header>
+
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-2">
+        {msgs.length === 0 ? (
+          <p className="text-center text-xs text-muted-foreground py-10">Say hi 👋 — start the conversation.</p>
+        ) : (
+          msgs.map((m) => {
+            const mine = m.sender_id === me;
+            return (
+              <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm ${
+                  mine
+                    ? "bg-gradient-gold text-primary-foreground rounded-br-md"
+                    : "bg-card border border-border rounded-bl-md"
+                }`}>
+                  {m.image_url ? (
+                    <img
+                      src={m.image_url}
+                      alt="shared"
+                      className="max-h-72 rounded-lg object-cover"
+                      loading="lazy"
+                    />
+                  ) : (
+                    <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                  )}
+                  <p className={`mt-0.5 text-[10px] ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+                    {new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </p>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <form onSubmit={send} className="sticky bottom-0 flex items-center gap-2 border-t border-border/60 bg-background/95 px-3 py-2 backdrop-blur">
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) uploadImage(f);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => fileRef.current?.click()}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card hover:bg-muted disabled:opacity-50"
+          aria-label="Send image"
+        >
+          <ImageIcon className="h-5 w-5 text-primary" />
+        </button>
+        <Input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={uploading ? "Uploading…" : "Message"}
+          className="h-11 rounded-full border-input bg-input"
+        />
+        <Button
+          type="submit"
+          disabled={sending || !text.trim()}
+          className="h-11 w-11 shrink-0 rounded-full bg-gradient-gold p-0 text-primary-foreground shadow-gold disabled:opacity-40"
+          aria-label="Send"
+        >
+          <Send className="h-5 w-5" />
+        </Button>
+      </form>
+    </div>
+  );
+};
+
+export default ChatRoom;
