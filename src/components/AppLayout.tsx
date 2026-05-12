@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Wordmark } from "@/components/Brand";
 import { Home, ListTodo, MessageCircle, Plus, User, LogOut } from "lucide-react";
 import { toast } from "sonner";
+import { DEMO_MODE } from "@/lib/demo";
 
 type Role = "asker" | "doer" | "both";
 
@@ -15,6 +16,16 @@ export const AppLayout = () => {
 
   useEffect(() => {
     let mounted = true;
+    if (DEMO_MODE) {
+      try {
+        const raw = sessionStorage.getItem("demo_profile");
+        if (!raw) { navigate("/", { replace: true }); return; }
+        const p = JSON.parse(raw);
+        setRole((p.role as Role) ?? "both");
+        setLoading(false);
+      } catch { navigate("/", { replace: true }); }
+      return;
+    }
     supabase.auth.getSession().then(async ({ data }) => {
       if (!data.session) {
         navigate("/", { replace: true });
@@ -52,7 +63,14 @@ export const AppLayout = () => {
   const showDoer = role === "doer" || role === "both";
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    if (DEMO_MODE) {
+      try {
+        sessionStorage.removeItem("demo_profile");
+        sessionStorage.removeItem("demo_email");
+      } catch {}
+    } else {
+      await supabase.auth.signOut();
+    }
     toast.success("Signed out");
     navigate("/", { replace: true });
   };
