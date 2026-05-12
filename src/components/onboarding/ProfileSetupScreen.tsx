@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Camera, Check, Briefcase, Hammer, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { DEMO_MODE } from "@/lib/demo";
 
 const YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "Postgraduate"];
 const BRANCHES = [
@@ -55,6 +56,13 @@ export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onCom
     if (!isValid || loading) return;
     setLoading(true);
     try {
+      if (DEMO_MODE) {
+        const profile = { full_name: fullName.trim(), year, branch, bio: bio.trim() || null, role };
+        try { sessionStorage.setItem("demo_profile", JSON.stringify(profile)); } catch {}
+        toast.success("Profile created! (demo)");
+        onComplete();
+        return;
+      }
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
         toast.error("Session expired");
