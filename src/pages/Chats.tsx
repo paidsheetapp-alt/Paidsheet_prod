@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { MessageCircle } from "lucide-react";
+import { DEMO_MODE } from "@/lib/demo";
+import { demoStore, subscribe, DEMO_USER_ID } from "@/lib/demoStore";
 
 type Conv = {
   id: string;
@@ -22,6 +24,24 @@ const Chats = () => {
 
   useEffect(() => {
     const load = async () => {
+      if (DEMO_MODE) {
+        setMe(DEMO_USER_ID);
+        const list = demoStore.listMyConversations() as unknown as Conv[];
+        const taskMap = new Map(list.map((c) => [c.task_id, demoStore.getTask(c.task_id)]));
+        const otherIds = list.map((c) => (c.asker_id === DEMO_USER_ID ? c.doer_id : c.asker_id));
+        const profs = demoStore.getProfiles(Array.from(new Set(otherIds)));
+        const pMap = new Map(profs.map((p) => [p.id, p]));
+        const lastMap = demoStore.lastMessageByConv(list.map((c) => c.id));
+        list.forEach((c) => {
+          c.task = taskMap.get(c.task_id) as any;
+          const otherId = c.asker_id === DEMO_USER_ID ? c.doer_id : c.asker_id;
+          c.other = pMap.get(otherId) as any;
+          c.last = lastMap[c.id] ?? null;
+        });
+        setConvs(list);
+        setLoading(false);
+        return;
+      }
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
       setMe(user.id);
@@ -46,7 +66,6 @@ const Chats = () => {
           c.other = pMap.get(otherId) as any;
         });
 
-        // last message per conversation
         const { data: msgs } = await supabase
           .from("messages")
           .select("conversation_id, content, image_url, created_at")
@@ -62,6 +81,7 @@ const Chats = () => {
       setLoading(false);
     };
     load();
+    if (DEMO_MODE) return subscribe(load);
     const ch = supabase
       .channel("chats-list")
       .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, load)

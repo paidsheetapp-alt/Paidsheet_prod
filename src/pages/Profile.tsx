@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LogOut } from "lucide-react";
 import { toast } from "sonner";
+import { DEMO_MODE } from "@/lib/demo";
+import { demoStore, DEMO_USER_ID } from "@/lib/demoStore";
 
 type Profile = {
   id: string;
@@ -25,6 +27,18 @@ const Profile = () => {
 
   useEffect(() => {
     const load = async () => {
+      if (DEMO_MODE) {
+        const p = demoStore.getProfile(DEMO_USER_ID);
+        if (!p) return;
+        const prof: Profile = {
+          id: p.id, full_name: p.full_name, branch: p.branch, year: p.year,
+          bio: p.bio ?? null, role: p.role ?? null,
+        };
+        setProfile(prof);
+        setEmail(demoStore.getMeEmail());
+        setRole(prof.role ?? "");
+        return;
+      }
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
       setEmail(user.email ?? "");
@@ -38,17 +52,29 @@ const Profile = () => {
   const saveRole = async () => {
     if (!profile) return;
     setSaving(true);
-    const { error } = await supabase.from("profiles").update({ role }).eq("id", profile.id);
-    setSaving(false);
-    if (error) {
-      toast.error(error.message);
+    if (DEMO_MODE) {
+      demoStore.updateMyProfile({ role });
+      setProfile({ ...profile, role });
+      setSaving(false);
+      toast.success("Role updated");
       return;
     }
+    const { error } = await supabase.from("profiles").update({ role }).eq("id", profile.id);
+    setSaving(false);
+    if (error) { toast.error(error.message); return; }
     toast.success("Role updated");
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
+    if (DEMO_MODE) {
+      try {
+        sessionStorage.removeItem("demo_profile");
+        sessionStorage.removeItem("demo_email");
+        sessionStorage.removeItem("demo_db_v1");
+      } catch {}
+    } else {
+      await supabase.auth.signOut();
+    }
     navigate("/", { replace: true });
   };
 

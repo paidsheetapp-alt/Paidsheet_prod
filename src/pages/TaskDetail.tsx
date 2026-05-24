@@ -7,6 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ArrowLeft, Check, Coins, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
+import { DEMO_MODE } from "@/lib/demo";
+import { demoStore, subscribe, DEMO_USER_ID } from "@/lib/demoStore";
 
 type Task = {
   id: string;
@@ -41,29 +43,23 @@ const TaskDetail = () => {
   const [submitting, setSubmitting] = useState(false);
   const [accepting, setAccepting] = useState<string | null>(null);
 
-  useEffect(() => {
-    const init = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      setUserId(user?.id ?? null);
-      await refresh();
-    };
-    init();
-    const ch = supabase
-      .channel(`task-${id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "bids", filter: `task_id=eq.${id}` }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter: `id=eq.${id}` }, refresh)
-      .subscribe();
-    return () => { supabase.removeChannel(ch); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-
   const refresh = async () => {
     if (!id) return;
-    const { data: t } = await supabase.from("tasks").select("*").eq("id", id).maybeSingle();
-    if (!t) {
+    if (DEMO_MODE) {
+      setUserId(DEMO_USER_ID);
+      const t = demoStore.getTask(id);
+      if (!t) { setLoading(false); return; }
+      setTask(t as Task);
+      const list = demoStore.listBidsForTask(id) as unknown as Bid[];
+      const profs = demoStore.getProfiles(Array.from(new Set(list.map((b) => b.doer_id))));
+      const map = new Map(profs.map((p) => [p.id, p]));
+      list.forEach((b) => (b.doer = map.get(b.doer_id) as any));
+      setBids(list);
       setLoading(false);
       return;
     }
+    const { data: t } = await supabase.from("tasks").select("*").eq("id", id).maybeSingle();
+    if (!t) { setLoading(false); return; }
     setTask(t as Task);
     const { data: bs } = await supabase
       .from("bids")
@@ -84,6 +80,25 @@ const TaskDetail = () => {
     setLoading(false);
   };
 
+  useEffect(() => {
+    const init = async () => {
+      if (!DEMO_MODE) {
+        const { data: { user } } = await supabase.auth.getUser();
+        setUserId(user?.id ?? null);
+      }
+      await refresh();
+    };
+    init();
+    if (DEMO_MODE) return subscribe(refresh);
+    const ch = supabase
+      .channel(`task-${id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "bids", filter: `task_id=eq.${id}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter: `id=eq.${id}` }, refresh)
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
   const isAsker = task?.asker_id === userId;
   const myBid = bids.find((b) => b.doer_id === userId);
 
@@ -96,6 +111,14 @@ const TaskDetail = () => {
       return;
     }
     setSubmitting(true);
+    if (DEMO_MODE) {
+      const res = demoStore.placeBid({ task_id: task.id, amount: amt, message: bidMsg.trim() || null });
+      setSubmitting(false);
+      if (!res.ok) { toast.error(res.error!); return; }
+      toast.success("Bid placed! Asker will respond soon…");
+      setBidAmount(""); setBidMsg("");
+      return;
+    }
     const { error } = await supabase.from("bids").insert({
       task_id: task.id,
       doer_id: userId!,
@@ -103,26 +126,37 @@ const TaskDetail = () => {
       message: bidMsg.trim() || null,
     });
     setSubmitting(false);
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
+    if (error) { toast.error(error.message); return; }
     toast.success("Bid placed!");
-    setBidAmount("");
-    setBidMsg("");
+    setBidAmount(""); setBidMsg("");
     refresh();
   };
 
   const acceptBid = async (bidId: string) => {
     setAccepting(bidId);
-    const { data, error } = await supabase.rpc("accept_bid", { _bid_id: bidId });
-    setAccepting(null);
-    if (error) {
-      toast.error(error.message);
+    if (DEMO_MODE) {
+      const res = demoStore.acceptBid(bidId);
+      setAccepting(null);
+      if (!res.ok) { toast.error(res.error!); return; }
+      toast.success("Bid accepted! Chat opened.");
+      if (res.conversationId) navigate(`/chat/${res.conversationId}`);
       return;
     }
+    const { data, error } = await supabase.rpc("accept_bid", { _bid_id: bidId });
+    setAccepting(null);
+    if (error) { toast.error(error.message); return; }
     toast.success("Bid accepted! Chat opened.");
     if (data) navigate(`/chat/${data}`);
+  };
+
+  const openChatForBid = async (bidId: string) => {
+    if (DEMO_MODE) {
+      const conv = demoStore.listMyConversations().find((c) => c.bid_id === bidId);
+      if (conv) navigate(`/chat/${conv.id}`);
+      return;
+    }
+    const { data } = await supabase.from("conversations").select("id").eq("bid_id", bidId).maybeSingle();
+    if (data) navigate(`/chat/${data.id}`);
   };
 
   if (loading) return <p className="px-5 pt-10 text-center text-sm text-muted-foreground">Loading…</p>;
@@ -155,7 +189,6 @@ const TaskDetail = () => {
         </div>
       </div>
 
-      {/* Doer: place bid */}
       {!isAsker && task.status === "open" && !myBid && (
         <form onSubmit={placeBid} className="mt-6 space-y-3 rounded-2xl border border-border bg-card p-4">
           <h2 className="font-semibold">Place your bid</h2>
@@ -189,10 +222,18 @@ const TaskDetail = () => {
         <div className="mt-6 rounded-2xl border border-primary/30 bg-gradient-gold-soft p-4 text-sm">
           <p className="font-semibold text-primary">Your bid: ₹{Number(myBid.amount).toFixed(0)}</p>
           <p className="text-muted-foreground">Status: {myBid.status}</p>
+          {myBid.status === "accepted" && (
+            <Button
+              size="sm"
+              onClick={() => openChatForBid(myBid.id)}
+              className="mt-2 h-9 rounded-lg bg-gradient-gold text-primary-foreground"
+            >
+              <MessageCircle className="h-4 w-4" /> Open chat
+            </Button>
+          )}
         </div>
       )}
 
-      {/* Bids list */}
       <section className="mt-6">
         <h2 className="mb-3 font-semibold">{isAsker ? `Bids (${bids.length})` : "Other bids"}</h2>
         {bids.length === 0 ? (
@@ -230,14 +271,11 @@ const TaskDetail = () => {
                           <Check className="h-4 w-4" /> {accepting === b.id ? "Accepting…" : "Accept bid"}
                         </Button>
                       )}
-                      {b.status === "accepted" && (
+                      {b.status === "accepted" && isAsker && (
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={async () => {
-                            const { data } = await supabase.from("conversations").select("id").eq("bid_id", b.id).maybeSingle();
-                            if (data) navigate(`/chat/${data.id}`);
-                          }}
+                          onClick={() => openChatForBid(b.id)}
                           className="mt-2 h-9 rounded-lg"
                         >
                           <MessageCircle className="h-4 w-4" /> Open chat

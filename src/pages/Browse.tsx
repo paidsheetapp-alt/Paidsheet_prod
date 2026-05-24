@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Coins, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { DEMO_MODE } from "@/lib/demo";
+import { demoStore, subscribe } from "@/lib/demoStore";
 
 type Task = {
   id: string;
@@ -22,6 +24,15 @@ const Browse = () => {
 
   useEffect(() => {
     const load = async () => {
+      if (DEMO_MODE) {
+        const list = demoStore.listOpenTasksForBrowse() as unknown as Task[];
+        const profs = demoStore.getProfiles(Array.from(new Set(list.map((t) => t.asker_id))));
+        const map = new Map(profs.map((p) => [p.id, p]));
+        list.forEach((t) => (t.asker = map.get(t.asker_id) as any));
+        setTasks(list);
+        setLoading(false);
+        return;
+      }
       const { data: { user } } = await supabase.auth.getUser();
       const { data } = await supabase
         .from("tasks")
@@ -29,7 +40,6 @@ const Browse = () => {
         .eq("status", "open")
         .order("created_at", { ascending: false });
       const list = (data ?? []).filter((t) => t.asker_id !== user?.id) as Task[];
-      // join profiles
       const ids = Array.from(new Set(list.map((t) => t.asker_id)));
       if (ids.length) {
         const { data: profs } = await supabase
@@ -43,6 +53,7 @@ const Browse = () => {
       setLoading(false);
     };
     load();
+    if (DEMO_MODE) return subscribe(load);
     const ch = supabase
       .channel("tasks-browse")
       .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, load)

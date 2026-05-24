@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ArrowLeft, ImageIcon, Send } from "lucide-react";
 import { toast } from "sonner";
+import { DEMO_MODE } from "@/lib/demo";
+import { demoStore, subscribe, DEMO_USER_ID } from "@/lib/demoStore";
 
 type Msg = {
   id: string;
@@ -20,7 +22,6 @@ const ChatRoom = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [me, setMe] = useState<string | null>(null);
-  const [conv, setConv] = useState<any>(null);
   const [other, setOther] = useState<{ full_name: string | null } | null>(null);
   const [task, setTask] = useState<{ title: string; base_amount: number } | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -32,16 +33,25 @@ const ChatRoom = () => {
 
   useEffect(() => {
     const init = async () => {
+      if (!id) return;
+      if (DEMO_MODE) {
+        setMe(DEMO_USER_ID);
+        const c = demoStore.getConversation(id);
+        if (!c) { toast.error("Conversation not found"); navigate("/chats", { replace: true }); return; }
+        const otherId = c.asker_id === DEMO_USER_ID ? c.doer_id : c.asker_id;
+        const prof = demoStore.getProfile(otherId);
+        setOther(prof ? { full_name: prof.full_name } : null);
+        const t = demoStore.getTask(c.task_id);
+        if (t) setTask({ title: t.title, base_amount: t.base_amount });
+        const refresh = () => setMsgs(demoStore.listMessages(id) as unknown as Msg[]);
+        refresh();
+        return subscribe(refresh);
+      }
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user || !id) return;
+      if (!user) return;
       setMe(user.id);
       const { data: c } = await supabase.from("conversations").select("*").eq("id", id).maybeSingle();
-      if (!c) {
-        toast.error("Conversation not found");
-        navigate("/chats", { replace: true });
-        return;
-      }
-      setConv(c);
+      if (!c) { toast.error("Conversation not found"); navigate("/chats", { replace: true }); return; }
       const otherId = c.asker_id === user.id ? c.doer_id : c.asker_id;
       const [{ data: prof }, { data: t }] = await Promise.all([
         supabase.from("profiles").select("full_name").eq("id", otherId).maybeSingle(),
@@ -56,16 +66,18 @@ const ChatRoom = () => {
         .order("created_at", { ascending: true });
       setMsgs((m ?? []) as Msg[]);
     };
-    init();
+    const cleanup = init();
+
+    if (DEMO_MODE) {
+      return () => { Promise.resolve(cleanup).then((fn) => typeof fn === "function" && fn()); };
+    }
 
     const ch = supabase
       .channel(`chat-${id}`)
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "messages", filter: `conversation_id=eq.${id}` },
-        (payload) => {
-          setMsgs((prev) => [...prev, payload.new as Msg]);
-        },
+        (payload) => setMsgs((prev) => [...prev, payload.new as Msg]),
       )
       .subscribe();
     return () => { supabase.removeChannel(ch); };
@@ -81,10 +93,13 @@ const ChatRoom = () => {
     if (!content || sending || !id || !me) return;
     setSending(true);
     setText("");
+    if (DEMO_MODE) {
+      demoStore.sendMessage({ conversation_id: id, content });
+      setSending(false);
+      return;
+    }
     const { error } = await supabase.from("messages").insert({
-      conversation_id: id,
-      sender_id: me,
-      content,
+      conversation_id: id, sender_id: me, content,
     });
     setSending(false);
     if (error) toast.error(error.message);
@@ -92,30 +107,25 @@ const ChatRoom = () => {
 
   const uploadImage = async (file: File) => {
     if (!me || !id) return;
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please pick an image");
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image must be under 5MB");
-      return;
-    }
+    if (!file.type.startsWith("image/")) { toast.error("Please pick an image"); return; }
+    if (file.size > 5 * 1024 * 1024) { toast.error("Image must be under 5MB"); return; }
     setUploading(true);
+    if (DEMO_MODE) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        demoStore.sendMessage({ conversation_id: id, image_url: String(reader.result) });
+        setUploading(false);
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
     const ext = file.name.split(".").pop() || "jpg";
     const path = `${me}/${id}/${Date.now()}.${ext}`;
-    const { error: upErr } = await supabase.storage.from("chat-images").upload(path, file, {
-      contentType: file.type,
-    });
-    if (upErr) {
-      setUploading(false);
-      toast.error(upErr.message);
-      return;
-    }
+    const { error: upErr } = await supabase.storage.from("chat-images").upload(path, file, { contentType: file.type });
+    if (upErr) { setUploading(false); toast.error(upErr.message); return; }
     const { data: pub } = supabase.storage.from("chat-images").getPublicUrl(path);
     const { error } = await supabase.from("messages").insert({
-      conversation_id: id,
-      sender_id: me,
-      image_url: pub.publicUrl,
+      conversation_id: id, sender_id: me, image_url: pub.publicUrl,
     });
     setUploading(false);
     if (error) toast.error(error.message);
@@ -152,12 +162,7 @@ const ChatRoom = () => {
                     : "bg-card border border-border rounded-bl-md"
                 }`}>
                   {m.image_url ? (
-                    <img
-                      src={m.image_url}
-                      alt="shared"
-                      className="max-h-72 rounded-lg object-cover"
-                      loading="lazy"
-                    />
+                    <img src={m.image_url} alt="shared" className="max-h-72 rounded-lg object-cover" loading="lazy" />
                   ) : (
                     <p className="whitespace-pre-wrap break-words">{m.content}</p>
                   )}

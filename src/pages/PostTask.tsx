@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, Coins } from "lucide-react";
 import { toast } from "sonner";
+import { DEMO_MODE } from "@/lib/demo";
+import { demoStore } from "@/lib/demoStore";
 
 const PostTask = () => {
   const navigate = useNavigate();
@@ -21,6 +23,16 @@ const PostTask = () => {
     if (!isValid || loading) return;
     setLoading(true);
     try {
+      if (DEMO_MODE) {
+        const t = demoStore.createTask({
+          title: title.trim(),
+          description: description.trim() || null,
+          base_amount: Number(amount),
+        });
+        toast.success("Task posted! Bids will roll in shortly…");
+        navigate(`/task/${t.id}`, { replace: true });
+        return;
+      }
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
       const { data, error } = await supabase
