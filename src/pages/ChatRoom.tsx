@@ -175,7 +175,7 @@ const ChatRoom = () => {
                     : "bg-card border border-border rounded-bl-md"
                 }`}>
                   {m.image_url ? (
-                    <img src={m.image_url} alt="shared" className="max-h-72 rounded-lg object-cover" loading="lazy" />
+                    <SignedImage path={m.image_url} />
                   ) : (
                     <p className="whitespace-pre-wrap break-words">{m.content}</p>
                   )}
