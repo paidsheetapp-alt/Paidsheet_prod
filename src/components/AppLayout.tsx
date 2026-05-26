@@ -2,11 +2,11 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Wordmark } from "@/components/Brand";
-import { Home, ListTodo, MessageCircle, Plus, User, LogOut } from "lucide-react";
+import { Home, ListTodo, MessageCircle, Plus, User, LogOut, Briefcase } from "lucide-react";
 import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
 
-type Role = "asker" | "doer" | "both";
+type Role = "asker" | "doer";
 
 export const AppLayout = () => {
   const navigate = useNavigate();
@@ -21,7 +21,8 @@ export const AppLayout = () => {
         const raw = sessionStorage.getItem("demo_profile");
         if (!raw) { navigate("/", { replace: true }); return; }
         const p = JSON.parse(raw);
-        setRole((p.role as Role) ?? "both");
+        const r = (p.role === "doer" ? "doer" : "asker") as Role;
+        setRole(r);
         setLoading(false);
       } catch { navigate("/", { replace: true }); }
       return;
@@ -41,7 +42,7 @@ export const AppLayout = () => {
         navigate("/", { replace: true });
         return;
       }
-      setRole(prof.role as Role);
+      setRole((prof.role === "doer" ? "doer" : "asker") as Role);
       setLoading(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
@@ -59,14 +60,14 @@ export const AppLayout = () => {
     );
   }
 
-  const showAsker = role === "asker" || role === "both";
-  const showDoer = role === "doer" || role === "both";
+  const isAsker = role === "asker";
 
   const signOut = async () => {
     if (DEMO_MODE) {
       try {
         sessionStorage.removeItem("demo_profile");
         sessionStorage.removeItem("demo_email");
+        sessionStorage.removeItem("demo_db_v1");
       } catch {}
     } else {
       await supabase.auth.signOut();
@@ -92,20 +93,33 @@ export const AppLayout = () => {
       </main>
 
       <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur">
-        <div className="mx-auto flex max-w-md items-center justify-around px-2 py-2">
-          {showDoer && <Tab to="/browse" label="Browse" Icon={Home} active={loc.pathname.startsWith("/browse")} />}
-          {showAsker && <Tab to="/my-tasks" label="Tasks" Icon={ListTodo} active={loc.pathname.startsWith("/my-tasks")} />}
-          {showAsker && (
+        <div className="relative mx-auto max-w-md px-2 py-2">
+          {isAsker ? (
+            <div className="flex items-center">
+              <Tab to="/my-tasks" label="Tasks" Icon={ListTodo} active={loc.pathname.startsWith("/my-tasks")} />
+              <Tab to="/chats" label="Chats" Icon={MessageCircle} active={loc.pathname.startsWith("/chat")} />
+              <div className="w-16 shrink-0" aria-hidden />
+              <Tab to="/profile" label="Profile" Icon={User} active={loc.pathname.startsWith("/profile")} />
+              <div className="flex-1" aria-hidden />
+            </div>
+          ) : (
+            <div className="flex items-center">
+              <Tab to="/browse" label="Browse" Icon={Home} active={loc.pathname.startsWith("/browse")} />
+              <Tab to="/my-bids" label="My Bids" Icon={Briefcase} active={loc.pathname.startsWith("/my-bids")} />
+              <Tab to="/chats" label="Chats" Icon={MessageCircle} active={loc.pathname.startsWith("/chat")} />
+              <Tab to="/profile" label="Profile" Icon={User} active={loc.pathname.startsWith("/profile")} />
+            </div>
+          )}
+
+          {isAsker && (
             <NavLink
               to="/post-task"
-              className="-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-gold text-primary-foreground shadow-gold"
+              className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-gold text-primary-foreground shadow-gold"
               aria-label="Post task"
             >
               <Plus className="h-6 w-6" />
             </NavLink>
           )}
-          <Tab to="/chats" label="Chats" Icon={MessageCircle} active={loc.pathname.startsWith("/chat")} />
-          <Tab to="/profile" label="Profile" Icon={User} active={loc.pathname.startsWith("/profile")} />
         </div>
       </nav>
     </div>
