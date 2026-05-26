@@ -123,12 +123,25 @@ const ChatRoom = () => {
     const path = `${me}/${id}/${Date.now()}.${ext}`;
     const { error: upErr } = await supabase.storage.from("chat-images").upload(path, file, { contentType: file.type });
     if (upErr) { setUploading(false); toast.error(upErr.message); return; }
-    const { data: pub } = supabase.storage.from("chat-images").getPublicUrl(path);
     const { error } = await supabase.from("messages").insert({
-      conversation_id: id, sender_id: me, image_url: pub.publicUrl,
+      conversation_id: id, sender_id: me, image_url: path,
     });
     setUploading(false);
     if (error) toast.error(error.message);
+  };
+
+  const SignedImage = ({ path }: { path: string }) => {
+    const [url, setUrl] = useState<string | null>(null);
+    useEffect(() => {
+      let cancelled = false;
+      if (/^(https?:|data:)/.test(path)) { setUrl(path); return; }
+      supabase.storage.from("chat-images").createSignedUrl(path, 3600).then(({ data }) => {
+        if (!cancelled) setUrl(data?.signedUrl ?? null);
+      });
+      return () => { cancelled = true; };
+    }, [path]);
+    if (!url) return <div className="h-40 w-40 animate-pulse rounded-lg bg-muted" />;
+    return <img src={url} alt="shared" className="max-h-72 rounded-lg object-cover" loading="lazy" />;
   };
 
   const initials = (other?.full_name ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("");
