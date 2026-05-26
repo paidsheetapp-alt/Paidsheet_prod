@@ -39,7 +39,15 @@ const Browse = () => {
         .select("*")
         .eq("status", "open")
         .order("created_at", { ascending: false });
-      const list = (data ?? []).filter((t) => t.asker_id !== user?.id) as Task[];
+      let list = (data ?? []).filter((t) => t.asker_id !== user?.id) as Task[];
+      if (user) {
+        const { data: myBids } = await supabase
+          .from("bids")
+          .select("task_id")
+          .eq("doer_id", user.id);
+        const bidIds = new Set((myBids ?? []).map((b) => b.task_id));
+        list = list.filter((t) => !bidIds.has(t.id));
+      }
       const ids = Array.from(new Set(list.map((t) => t.asker_id)));
       if (ids.length) {
         const { data: profs } = await supabase

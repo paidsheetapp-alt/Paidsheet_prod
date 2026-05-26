@@ -156,9 +156,18 @@ export const demoStore = {
 
   listOpenTasksForBrowse: (): DemoTask[] => {
     const db = load();
+    const myBidTaskIds = new Set(db.bids.filter((b) => b.doer_id === DEMO_USER_ID).map((b) => b.task_id));
     return db.tasks
-      .filter((t) => t.status === "open" && t.asker_id !== DEMO_USER_ID)
+      .filter((t) => t.status === "open" && t.asker_id !== DEMO_USER_ID && !myBidTaskIds.has(t.id))
       .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  },
+
+  listMyBids: (): (DemoBid & { task: DemoTask | null })[] => {
+    const db = load();
+    return db.bids
+      .filter((b) => b.doer_id === DEMO_USER_ID)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((b) => ({ ...b, task: db.tasks.find((t) => t.id === b.task_id) ?? null }));
   },
 
   listMyTasks: (): DemoTask[] => {

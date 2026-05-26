@@ -14,6 +14,7 @@ import TaskDetail from "./pages/TaskDetail";
 import Chats from "./pages/Chats";
 import ChatRoom from "./pages/ChatRoom";
 import Profile from "./pages/Profile";
+import MyBids from "./pages/MyBids";
 
 const queryClient = new QueryClient();
 
@@ -28,6 +29,7 @@ const App = () => (
           <Route element={<AppLayout />}>
             <Route path="/browse" element={<Browse />} />
             <Route path="/my-tasks" element={<MyTasks />} />
+            <Route path="/my-bids" element={<MyBids />} />
             <Route path="/post-task" element={<PostTask />} />
             <Route path="/task/:id" element={<TaskDetail />} />
             <Route path="/chats" element={<Chats />} />
