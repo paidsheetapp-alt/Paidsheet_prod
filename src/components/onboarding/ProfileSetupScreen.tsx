@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Camera, Check, Briefcase, Hammer, Users } from "lucide-react";
+import { Camera, Check, Briefcase, Hammer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
@@ -26,12 +26,11 @@ const BRANCHES = [
   "Other",
 ];
 
-type Role = "asker" | "doer" | "both";
+type Role = "asker" | "doer";
 
 const ROLE_OPTIONS: { value: Role; title: string; sub: string; Icon: typeof Briefcase }[] = [
   { value: "asker", title: "Asker", sub: "Post tasks for others to complete", Icon: Briefcase },
   { value: "doer", title: "Doer", sub: "Bid on tasks and earn money", Icon: Hammer },
-  { value: "both", title: "Both", sub: "Post tasks and bid on others'", Icon: Users },
 ];
 
 export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onComplete: () => void }) => {
