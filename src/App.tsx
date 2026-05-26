@@ -14,6 +14,7 @@ import TaskDetail from "./pages/TaskDetail";
 import Chats from "./pages/Chats";
 import ChatRoom from "./pages/ChatRoom";
 import Profile from "./pages/Profile";
+import MyBids from "./pages/MyBids";
 
 const queryClient = new QueryClient();
 
