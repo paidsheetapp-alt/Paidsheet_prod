@@ -17,7 +17,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_PORT, SMTP_FROM, JWT_SECRET } = process.env;
 
-    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return res.status(500).json({ error: "Missing Supabase env vars" });
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return res.status(500).json({ error: "Missing Supabase env vars", hasUrl: !!SUPABASE_URL, hasKey: !!SUPABASE_SERVICE_ROLE_KEY, keyLen: SUPABASE_SERVICE_ROLE_KEY?.length ?? 0 });
     if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) return res.status(500).json({ error: "Missing SMTP env vars" });
     if (!JWT_SECRET) return res.status(500).json({ error: "Missing JWT_SECRET" });
 
@@ -38,7 +38,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .eq("email", email)
       .gte("created_at", tenMinAgo);
 
-    if (countErr) return res.status(500).json({ error: `DB rate-check error: ${countErr.message || countErr.code || JSON.stringify(countErr)}` });
+    if (countErr) return res.status(500).json({ error: `DB rate-check error`, code: countErr.code, message: countErr.message, details: countErr.details, hint: countErr.hint });
     if ((count ?? 0) >= 3) return res.status(429).json({ error: "Too many attempts. Wait 10 minutes." });
 
     // Generate OTP
