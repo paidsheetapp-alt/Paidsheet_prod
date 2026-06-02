@@ -38,7 +38,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .eq("email", email)
       .gte("created_at", tenMinAgo);
 
-    if (countErr) return res.status(500).json({ error: `DB rate-check error: ${countErr.message}` });
+    if (countErr) return res.status(500).json({ error: `DB rate-check error: ${countErr.message || countErr.code || JSON.stringify(countErr)}` });
     if ((count ?? 0) >= 3) return res.status(429).json({ error: "Too many attempts. Wait 10 minutes." });
 
     // Generate OTP
