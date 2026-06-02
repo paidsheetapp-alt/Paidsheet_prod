@@ -9,6 +9,8 @@ import { ArrowLeft, Check, Coins, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
 import { demoStore, subscribe, DEMO_USER_ID } from "@/lib/demoStore";
+import { RatingDialog } from "@/components/RatingDialog";
+import { CheckCircle2, Star } from "lucide-react";
 
 type Task = {
   id: string;
@@ -18,7 +20,10 @@ type Task = {
   base_amount: number;
   status: string;
   accepted_bid_id: string | null;
+  completed_at?: string | null;
 };
+
+type RatingRow = { rater_id: string; ratee_id: string; stars: number };
 
 type Bid = {
   id: string;
@@ -42,6 +47,10 @@ const TaskDetail = () => {
   const [bidMsg, setBidMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [accepting, setAccepting] = useState<string | null>(null);
+  const [completing, setCompleting] = useState(false);
+  const [ratings, setRatings] = useState<RatingRow[]>([]);
+  const [rateOpen, setRateOpen] = useState(false);
+  const [counterpart, setCounterpart] = useState<{ id: string; full_name: string | null } | null>(null);
 
   const refresh = async () => {
     if (!id) return;
@@ -77,6 +86,23 @@ const TaskDetail = () => {
       list.forEach((b) => (b.doer = map.get(b.doer_id) as any));
     }
     setBids(list);
+
+    // Load ratings + counterpart for this task (non-demo)
+    const { data: rts } = await (supabase as any)
+      .from("ratings")
+      .select("rater_id, ratee_id, stars")
+      .eq("task_id", id);
+    setRatings((rts ?? []) as RatingRow[]);
+
+    const accepted = list.find((b) => b.status === "accepted");
+    if (accepted) {
+      const { data: { user } } = await supabase.auth.getUser();
+      const meId = user?.id;
+      const otherId = meId === (t as Task).asker_id ? accepted.doer_id : (t as Task).asker_id;
+      const { data: cp } = await supabase
+        .from("profiles").select("id, full_name").eq("id", otherId).maybeSingle();
+      setCounterpart(cp as any);
+    }
     setLoading(false);
   };
 
@@ -159,8 +185,26 @@ const TaskDetail = () => {
     if (data) navigate(`/chat/${data.id}`);
   };
 
+  const markComplete = async () => {
+    if (!task || DEMO_MODE) {
+      if (DEMO_MODE) toast.info("Available in live mode");
+      return;
+    }
+    if (!window.confirm("Mark this task as completed? You'll be asked to rate the doer next.")) return;
+    setCompleting(true);
+    const { error } = await (supabase as any).rpc("mark_task_complete", { _task_id: task.id });
+    setCompleting(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Task marked complete!");
+    setRateOpen(true);
+    refresh();
+  };
+
   if (loading) return <p className="px-5 pt-10 text-center text-sm text-muted-foreground">Loading…</p>;
   if (!task) return <p className="px-5 pt-10 text-center text-sm text-muted-foreground">Task not found.</p>;
+
+  const myRating = ratings.find((r) => r.rater_id === userId);
+  const canRate = task.status === "completed" && counterpart && !myRating && (isAsker || bids.some((b) => b.status === "accepted" && b.doer_id === userId));
 
   return (
     <div className="px-5 pt-4 animate-fade-in">
@@ -182,12 +226,55 @@ const TaskDetail = () => {
           <span className={`inline-block rounded-full px-2 py-0.5 font-medium ${
             task.status === "open" ? "bg-primary/15 text-primary" :
             task.status === "assigned" ? "bg-success/15 text-success" :
+            task.status === "completed" ? "bg-primary/15 text-primary" :
             "bg-muted text-muted-foreground"
           }`}>
             {task.status}
           </span>
         </div>
       </div>
+
+      {isAsker && task.status === "assigned" && (
+        <Button
+          onClick={markComplete}
+          disabled={completing}
+          className="mt-4 h-11 w-full rounded-xl bg-gradient-gold text-primary-foreground shadow-gold disabled:opacity-40"
+        >
+          <CheckCircle2 className="h-4 w-4" /> {completing ? "Marking…" : "Mark as completed"}
+        </Button>
+      )}
+
+      {task.status === "completed" && (
+        <div className="mt-4 rounded-2xl border border-primary/30 bg-gradient-gold-soft p-4 text-sm">
+          {canRate ? (
+            <>
+              <p className="font-semibold text-primary">Rate {counterpart?.full_name ?? "the other person"}</p>
+              <p className="mt-1 text-muted-foreground">Help others know what to expect — leave a quick rating.</p>
+              <Button
+                size="sm"
+                onClick={() => setRateOpen(true)}
+                className="mt-3 h-9 rounded-lg bg-gradient-gold text-primary-foreground"
+              >
+                <Star className="h-4 w-4" /> Leave rating
+              </Button>
+            </>
+          ) : myRating ? (
+            <p className="font-medium text-primary">You rated {myRating.stars}★ — thanks!</p>
+          ) : (
+            <p className="text-muted-foreground">Task completed.</p>
+          )}
+        </div>
+      )}
+
+      {counterpart && (
+        <RatingDialog
+          open={rateOpen}
+          onOpenChange={setRateOpen}
+          taskId={task.id}
+          rateeName={counterpart.full_name}
+          onSubmitted={refresh}
+        />
+      )}
 
       {!isAsker && task.status === "open" && !myBid && (
         <form onSubmit={placeBid} className="mt-6 space-y-3 rounded-2xl border border-border bg-card p-4">

@@ -9,6 +9,15 @@ import { DEMO_MODE, DEMO_OTP } from "@/lib/demo";
 
 const DTU_DOMAIN = "@dtu.ac.in";
 
+// Sends a password-reset / magic-link to any already-registered DTU email
+const sendPasswordReset = async (email: string) => {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}/reset-password`,
+  });
+  if (error) toast.error(error.message);
+  else toast.success("Password reset link sent — check your inbox");
+};
+
 export const EmailEntryScreen = ({
   onSent,
   onBack,
@@ -18,6 +27,7 @@ export const EmailEntryScreen = ({
 }) => {
   const [localPart, setLocalPart] = useState("");
   const [loading, setLoading] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
 
   const fullEmail = localPart.trim().toLowerCase().replace(DTU_DOMAIN, "") + DTU_DOMAIN;
   const isValid = /^[a-z0-9._%+-]+$/i.test(localPart.trim()) && localPart.trim().length >= 2;
@@ -34,17 +44,27 @@ export const EmailEntryScreen = ({
       }
       const { error } = await supabase.auth.signInWithOtp({
         email: fullEmail,
-        options: { shouldCreateUser: true, emailRedirectTo: window.location.origin },
+        options: { shouldCreateUser: true },
       });
       if (error) {
         toast.error(error.message);
         return;
       }
-      toast.success("Verification code sent");
+      toast.success("Verification code sent — check your DTU inbox");
       onSent(fullEmail);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!isValid) {
+      toast.error("Enter your DTU email above first");
+      return;
+    }
+    setResetLoading(true);
+    await sendPasswordReset(fullEmail);
+    setResetLoading(false);
   };
 
   return (
@@ -90,6 +110,17 @@ export const EmailEntryScreen = ({
           <p className="pl-1 text-xs text-muted-foreground">
             Only emails ending in <span className="font-semibold text-primary">@dtu.ac.in</span> are accepted.
           </p>
+        </div>
+
+        <div className="mt-4 text-center">
+          <button
+            type="button"
+            disabled={resetLoading}
+            onClick={handleForgotPassword}
+            className="text-xs text-muted-foreground hover:text-primary hover:underline disabled:opacity-50"
+          >
+            {resetLoading ? "Sending reset link…" : "Having trouble? Send password reset link instead"}
+          </button>
         </div>
       </div>
 

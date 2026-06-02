@@ -18,9 +18,16 @@ const Index = () => {
   const [pendingEmail, setPendingEmail] = useState("");
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
+      setSession(s);
+      // After OTP verification Supabase fires SIGNED_IN — route immediately
+      if (s && (step === "otp" || step === "email")) {
+        routeAfterAuth(s);
+      }
+    });
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     return () => sub.subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const routeAfterAuth = async (s: Session) => {
@@ -47,8 +54,9 @@ const Index = () => {
         return;
       }
     }
-    if (session) {
-      await routeAfterAuth(session);
+    const { data } = await supabase.auth.getSession();
+    if (data.session) {
+      await routeAfterAuth(data.session);
     } else {
       setStep("welcome");
     }
@@ -66,8 +74,12 @@ const Index = () => {
   if (step === "email") {
     return (
       <EmailEntryScreen
-        onSent={(e) => {
-          setPendingEmail(e);
+        onSent={(email) => {
+          setPendingEmail(email);
+          if (DEMO_MODE) {
+            setStep("otp");
+            return;
+          }
           setStep("otp");
         }}
         onBack={() => setStep("welcome")}
@@ -79,6 +91,10 @@ const Index = () => {
       <OtpVerifyScreen
         email={pendingEmail}
         onVerified={async () => {
+          if (DEMO_MODE) {
+            setStep("profile");
+            return;
+          }
           const { data } = await supabase.auth.getSession();
           if (data.session) await routeAfterAuth(data.session);
           else setStep("profile");

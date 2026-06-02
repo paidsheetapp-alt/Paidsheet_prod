@@ -8,12 +8,14 @@ import { ArrowLeft, Coins } from "lucide-react";
 import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
 import { demoStore } from "@/lib/demoStore";
+import { CATEGORIES, type CategoryId } from "@/lib/categories";
 
 const PostTask = () => {
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState<CategoryId>("academics");
   const [loading, setLoading] = useState(false);
 
   const isValid = title.trim().length >= 4 && Number(amount) >= 0 && amount !== "";
@@ -42,6 +44,7 @@ const PostTask = () => {
           title: title.trim(),
           description: description.trim() || null,
           base_amount: Number(amount),
+          category,
         })
         .select("id")
         .single();
@@ -86,6 +89,30 @@ const PostTask = () => {
             maxLength={1000}
             className="min-h-[120px] rounded-xl border-input bg-input resize-none"
           />
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-sm font-medium">Category</label>
+          <div className="flex flex-wrap gap-2">
+            {CATEGORIES.map((c) => {
+              const active = category === c.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setCategory(c.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border transition ${
+                    active
+                      ? "border-primary bg-gradient-gold-soft text-primary shadow-gold"
+                      : "border-border bg-card text-muted-foreground hover:border-primary/40"
+                  }`}
+                >
+                  <span>{c.emoji}</span>
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="space-y-2">

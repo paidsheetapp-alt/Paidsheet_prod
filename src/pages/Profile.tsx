@@ -8,6 +8,7 @@ import { LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
 import { demoStore, DEMO_USER_ID } from "@/lib/demoStore";
+import { RatingSummary } from "@/components/RatingSummary";
 
 type Profile = {
   id: string;
@@ -95,8 +96,20 @@ const Profile = () => {
         <p className="mt-3 font-display text-xl font-bold">{profile.full_name}</p>
         <p className="text-xs text-muted-foreground">{email}</p>
         <p className="mt-1 text-sm text-muted-foreground">{profile.year} · {profile.branch}</p>
+        {!DEMO_MODE && (
+          <div className="mt-3 flex justify-center">
+            <RatingSummary userId={profile.id} />
+          </div>
+        )}
         {profile.bio && <p className="mt-3 text-sm">{profile.bio}</p>}
       </div>
+
+      {!DEMO_MODE && (
+        <div className="mt-6">
+          <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Reviews</h2>
+          <RatingSummary userId={profile.id} showList />
+        </div>
+      )}
 
       <div className="mt-6 space-y-2">
         <label className="text-sm font-medium">Role</label>

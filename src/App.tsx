@@ -15,6 +15,7 @@ import Chats from "./pages/Chats";
 import ChatRoom from "./pages/ChatRoom";
 import Profile from "./pages/Profile";
 import MyBids from "./pages/MyBids";
+import ResetPassword from "./pages/ResetPassword";
 
 const queryClient = new QueryClient();
 
@@ -26,6 +27,7 @@ const App = () => (
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Index />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route element={<AppLayout />}>
             <Route path="/browse" element={<Browse />} />
             <Route path="/my-tasks" element={<MyTasks />} />

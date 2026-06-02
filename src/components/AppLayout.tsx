@@ -5,6 +5,7 @@ import { Wordmark } from "@/components/Brand";
 import { Home, ListTodo, MessageCircle, Plus, User, LogOut, Briefcase } from "lucide-react";
 import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
+import { NotificationBell } from "@/components/NotificationBell";
 
 type Role = "asker" | "doer";
 
@@ -80,12 +81,15 @@ export const AppLayout = () => {
     <div className="flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border/60 bg-background/80 px-5 py-3 backdrop-blur">
         <Wordmark className="text-xl" />
-        <button
-          onClick={signOut}
-          className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted"
-        >
-          <LogOut className="h-3.5 w-3.5" /> Sign out
-        </button>
+        <div className="flex items-center gap-2">
+          <NotificationBell />
+          <button
+            onClick={signOut}
+            className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted"
+          >
+            <LogOut className="h-3.5 w-3.5" /> Sign out
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 pb-24">

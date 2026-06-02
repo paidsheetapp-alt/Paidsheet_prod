@@ -55,25 +55,31 @@ export type Database = {
       conversations: {
         Row: {
           asker_id: string
+          asker_last_read_at: string | null
           bid_id: string
           created_at: string
           doer_id: string
+          doer_last_read_at: string | null
           id: string
           task_id: string
         }
         Insert: {
           asker_id: string
+          asker_last_read_at?: string | null
           bid_id: string
           created_at?: string
           doer_id: string
+          doer_last_read_at?: string | null
           id?: string
           task_id: string
         }
         Update: {
           asker_id?: string
+          asker_last_read_at?: string | null
           bid_id?: string
           created_at?: string
           doer_id?: string
+          doer_last_read_at?: string | null
           id?: string
           task_id?: string
         }
@@ -216,6 +222,39 @@ export type Database = {
           },
         ]
       }
+      notifications: {
+        Row: {
+          body: string | null
+          created_at: string
+          id: string
+          link: string | null
+          read: boolean
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          body?: string | null
+          created_at?: string
+          id?: string
+          link?: string | null
+          read?: boolean
+          title: string
+          type: string
+          user_id: string
+        }
+        Update: {
+          body?: string | null
+          created_at?: string
+          id?: string
+          link?: string | null
+          read?: boolean
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -255,6 +294,36 @@ export type Database = {
         }
         Relationships: []
       }
+      ratings: {
+        Row: {
+          comment: string | null
+          created_at: string
+          id: string
+          ratee_id: string
+          rater_id: string
+          stars: number
+          task_id: string
+        }
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          id?: string
+          ratee_id: string
+          rater_id: string
+          stars: number
+          task_id: string
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          id?: string
+          ratee_id?: string
+          rater_id?: string
+          stars?: number
+          task_id?: string
+        }
+        Relationships: []
+      }
       suppressed_emails: {
         Row: {
           created_at: string
@@ -284,6 +353,8 @@ export type Database = {
           accepted_bid_id: string | null
           asker_id: string
           base_amount: number
+          category: string
+          completed_at: string | null
           created_at: string
           description: string | null
           id: string
@@ -295,6 +366,8 @@ export type Database = {
           accepted_bid_id?: string | null
           asker_id: string
           base_amount: number
+          category?: string
+          completed_at?: string | null
           created_at?: string
           description?: string | null
           id?: string
@@ -306,6 +379,8 @@ export type Database = {
           accepted_bid_id?: string | null
           asker_id?: string
           base_amount?: number
+          category?: string
+          completed_at?: string | null
           created_at?: string
           description?: string | null
           id?: string
@@ -333,6 +408,8 @@ export type Database = {
         Args: { _conv: string; _user: string }
         Returns: boolean
       }
+      mark_conversation_read: { Args: { _conv_id: string }; Returns: undefined }
+      mark_task_complete: { Args: { _task_id: string }; Returns: undefined }
       move_to_dlq: {
         Args: {
           dlq_name: string
@@ -349,6 +426,10 @@ export type Database = {
           msg_id: number
           read_ct: number
         }[]
+      }
+      submit_rating: {
+        Args: { _comment: string; _stars: number; _task_id: string }
+        Returns: string
       }
     }
     Enums: {
