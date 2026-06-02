@@ -22,9 +22,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Try a real DB query
   try {
     const supabase = createClient(url, key, { auth: { persistSession: false } });
+
+    // Test 1: simple select
     const { count, error } = await supabase
       .from("otp_codes")
       .select("*", { count: "exact", head: true });
+
+    // Test 2: raw fetch to check if the table is reachable at all
+    const rawRes = await fetch(`${url}/rest/v1/otp_codes?select=count`, {
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        "Content-Type": "application/json",
+        Prefer: "count=exact",
+      },
+    });
+    const rawBody = await rawRes.text();
 
     return res.status(200).json({
       ok: !error,
@@ -32,6 +45,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       db: error
         ? { ok: false, code: error.code, message: error.message, details: error.details, hint: error.hint }
         : { ok: true, count },
+      raw: { status: rawRes.status, body: rawBody.slice(0, 300) },
     });
   } catch (e: any) {
     return res.status(500).json({ ok: false, env: envCheck, crash: e.message });
