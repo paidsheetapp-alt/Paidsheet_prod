@@ -69,7 +69,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .insert({ id: newId, email: normalised });
     if (insertErr) {
       console.error("Profile insert error:", insertErr);
-      return res.status(500).json({ error: "Failed to create user account" });
+      return res.status(500).json({ error: "Failed to create user account", details: insertErr.message, code: insertErr.code, hint: insertErr.hint });
     }
     userId = newId;
   }
