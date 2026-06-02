@@ -1,11 +1,11 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { Wordmark } from "@/components/Brand";
 import { Home, ListTodo, MessageCircle, Plus, User, LogOut, Briefcase } from "lucide-react";
 import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
 import { NotificationBell } from "@/components/NotificationBell";
+import { getToken, fetchMe, signOut as authSignOut, getCachedUser } from "@/lib/authClient";
 
 type Role = "asker" | "doer";
 
@@ -28,31 +28,28 @@ export const AppLayout = () => {
       } catch { navigate("/", { replace: true }); }
       return;
     }
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!data.session) {
-        navigate("/", { replace: true });
-        return;
-      }
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("full_name, year, branch, role")
-        .eq("id", data.session.user.id)
-        .maybeSingle();
+
+    const token = getToken();
+    if (!token) { navigate("/", { replace: true }); return; }
+
+    // Use cached user for instant render, then verify in background
+    const cached = getCachedUser();
+    if (cached?.role && cached?.full_name && cached?.year && cached?.branch) {
+      setRole((cached.role === "doer" ? "doer" : "asker") as Role);
+      setLoading(false);
+    }
+
+    fetchMe().then((user) => {
       if (!mounted) return;
-      if (!prof?.full_name || !prof?.year || !prof?.branch || !prof?.role) {
-        navigate("/", { replace: true });
-        return;
+      if (!user) { navigate("/", { replace: true }); return; }
+      if (!user.full_name || !user.year || !user.branch || !user.role) {
+        navigate("/", { replace: true }); return;
       }
-      setRole((prof.role === "doer" ? "doer" : "asker") as Role);
+      setRole((user.role === "doer" ? "doer" : "asker") as Role);
       setLoading(false);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
-      if (!s) navigate("/", { replace: true });
-    });
-    return () => {
-      mounted = false;
-      sub.subscription.unsubscribe();
-    };
+
+    return () => { mounted = false; };
   }, [navigate]);
 
   if (loading) {
@@ -63,7 +60,7 @@ export const AppLayout = () => {
 
   const isAsker = role === "asker";
 
-  const signOut = async () => {
+  const signOut = () => {
     if (DEMO_MODE) {
       try {
         sessionStorage.removeItem("demo_profile");
@@ -71,7 +68,7 @@ export const AppLayout = () => {
         sessionStorage.removeItem("demo_db_v1");
       } catch {}
     } else {
-      await supabase.auth.signOut();
+      authSignOut();
     }
     toast.success("Signed out");
     navigate("/", { replace: true });

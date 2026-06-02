@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
 import { demoStore, DEMO_USER_ID } from "@/lib/demoStore";
 import { RatingSummary } from "@/components/RatingSummary";
+import { fetchMe, getToken } from "@/lib/authClient";
 
 type Profile = {
   id: string;
@@ -40,12 +41,11 @@ const Profile = () => {
         setRole(prof.role ?? "");
         return;
       }
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await fetchMe();
       if (!user) return;
       setEmail(user.email ?? "");
-      const { data } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
-      setProfile(data as Profile);
-      setRole((data as Profile)?.role ?? "");
+      setProfile(user as Profile);
+      setRole(user.role ?? "");
     };
     load();
   }, []);
@@ -66,7 +66,7 @@ const Profile = () => {
     toast.success("Role updated");
   };
 
-  const signOut = async () => {
+  const signOut = () => {
     if (DEMO_MODE) {
       try {
         sessionStorage.removeItem("demo_profile");
@@ -74,7 +74,7 @@ const Profile = () => {
         sessionStorage.removeItem("demo_db_v1");
       } catch {}
     } else {
-      await supabase.auth.signOut();
+      import("@/lib/authClient").then(({ signOut: authSignOut }) => authSignOut());
     }
     navigate("/", { replace: true });
   };

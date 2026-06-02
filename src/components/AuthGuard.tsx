@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { getToken, fetchMe } from "@/lib/authClient";
 import { DEMO_MODE } from "@/lib/demo";
 
 export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
@@ -13,14 +13,12 @@ export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
       else navigate("/", { replace: true });
       return;
     }
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
-      if (!s) navigate("/", { replace: true });
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      if (!data.session) navigate("/", { replace: true });
+    const token = getToken();
+    if (!token) { navigate("/", { replace: true }); return; }
+    fetchMe().then((user) => {
+      if (!user) navigate("/", { replace: true });
       else setOk(true);
     });
-    return () => sub.subscription.unsubscribe();
   }, [navigate]);
 
   if (!ok) return <div className="flex min-h-dvh items-center justify-center text-muted-foreground">Loading…</div>;

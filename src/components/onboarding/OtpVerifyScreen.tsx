@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { ArrowLeft, KeyRound } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { verifyOtp, sendOtp } from "@/lib/authClient";
 import { DEMO_MODE, DEMO_OTP } from "@/lib/demo";
 
 export const OtpVerifyScreen = ({
@@ -12,7 +12,7 @@ export const OtpVerifyScreen = ({
   onBack,
 }: {
   email: string;
-  onVerified: () => void;
+  onVerified: (isNewUser: boolean) => void;
   onBack: () => void;
 }) => {
   const [code, setCode] = useState("");
@@ -34,21 +34,19 @@ export const OtpVerifyScreen = ({
           setCode("");
           return;
         }
-        try {
-          sessionStorage.setItem("demo_email", email);
-        } catch {}
+        try { sessionStorage.setItem("demo_email", email); } catch {}
         toast.success("Verified! (demo)");
-        onVerified();
+        onVerified(true);
         return;
       }
-      const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
-      if (error) {
-        toast.error(error.message || "Invalid code");
+      const result = await verifyOtp(email, token);
+      if (!result.ok) {
+        toast.error(result.error ?? "Invalid code");
         setCode("");
         return;
       }
       toast.success("Verified!");
-      onVerified();
+      onVerified(result.isNewUser ?? false);
     } finally {
       setLoading(false);
     }
@@ -65,13 +63,10 @@ export const OtpVerifyScreen = ({
       setResendIn(45);
       return;
     }
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: { shouldCreateUser: true, emailRedirectTo: window.location.origin },
-    });
-    if (error) toast.error(error.message);
+    const result = await sendOtp(email);
+    if (!result.ok) toast.error(result.error ?? "Failed to resend");
     else {
-      toast.success("Code resent");
+      toast.success("Code resent — check your inbox");
       setResendIn(45);
     }
   };

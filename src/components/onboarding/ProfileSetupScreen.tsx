@@ -5,8 +5,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Camera, Check, Briefcase, Hammer } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { updateProfile } from "@/lib/authClient";
 import { DEMO_MODE } from "@/lib/demo";
 
 const YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "Postgraduate"];
@@ -62,23 +62,15 @@ export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onCom
         onComplete();
         return;
       }
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        toast.error("Session expired");
-        return;
-      }
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          full_name: fullName.trim(),
-          year,
-          branch,
-          bio: bio.trim() || null,
-          role: role as Role,
-        })
-        .eq("id", user.id);
-      if (error) {
-        toast.error(error.message);
+      const result = await updateProfile({
+        full_name: fullName.trim(),
+        year,
+        branch,
+        bio: bio.trim() || undefined,
+        role: role as Role,
+      });
+      if (!result.ok) {
+        toast.error(result.error ?? "Failed to save profile");
         return;
       }
       toast.success("Profile created!");

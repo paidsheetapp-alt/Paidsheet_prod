@@ -3,20 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Wordmark } from "@/components/Brand";
 import { ArrowLeft, Mail, ShieldCheck } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { sendOtp } from "@/lib/authClient";
 import { DEMO_MODE, DEMO_OTP } from "@/lib/demo";
 
 const DTU_DOMAIN = "@dtu.ac.in";
-
-// Sends a password-reset / magic-link to any already-registered DTU email
-const sendPasswordReset = async (email: string) => {
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${window.location.origin}/reset-password`,
-  });
-  if (error) toast.error(error.message);
-  else toast.success("Password reset link sent — check your inbox");
-};
 
 export const EmailEntryScreen = ({
   onSent,
@@ -27,7 +18,6 @@ export const EmailEntryScreen = ({
 }) => {
   const [localPart, setLocalPart] = useState("");
   const [loading, setLoading] = useState(false);
-  const [resetLoading, setResetLoading] = useState(false);
 
   const fullEmail = localPart.trim().toLowerCase().replace(DTU_DOMAIN, "") + DTU_DOMAIN;
   const isValid = /^[a-z0-9._%+-]+$/i.test(localPart.trim()) && localPart.trim().length >= 2;
@@ -42,12 +32,9 @@ export const EmailEntryScreen = ({
         onSent(fullEmail);
         return;
       }
-      const { error } = await supabase.auth.signInWithOtp({
-        email: fullEmail,
-        options: { shouldCreateUser: true },
-      });
-      if (error) {
-        toast.error(error.message);
+      const result = await sendOtp(fullEmail);
+      if (!result.ok) {
+        toast.error(result.error ?? "Failed to send code");
         return;
       }
       toast.success("Verification code sent — check your DTU inbox");
@@ -55,16 +42,6 @@ export const EmailEntryScreen = ({
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleForgotPassword = async () => {
-    if (!isValid) {
-      toast.error("Enter your DTU email above first");
-      return;
-    }
-    setResetLoading(true);
-    await sendPasswordReset(fullEmail);
-    setResetLoading(false);
   };
 
   return (
@@ -85,7 +62,7 @@ export const EmailEntryScreen = ({
           </div>
           <h1 className="font-display text-4xl font-bold tracking-tight">Enter your DTU email</h1>
           <p className="text-muted-foreground">
-            We'll send you a 6-digit code to verify you're a real Delhi Technological University student.
+            We'll send a 6-digit code to verify you're a Delhi Technological University student.
           </p>
         </div>
 
@@ -110,17 +87,6 @@ export const EmailEntryScreen = ({
           <p className="pl-1 text-xs text-muted-foreground">
             Only emails ending in <span className="font-semibold text-primary">@dtu.ac.in</span> are accepted.
           </p>
-        </div>
-
-        <div className="mt-4 text-center">
-          <button
-            type="button"
-            disabled={resetLoading}
-            onClick={handleForgotPassword}
-            className="text-xs text-muted-foreground hover:text-primary hover:underline disabled:opacity-50"
-          >
-            {resetLoading ? "Sending reset link…" : "Having trouble? Send password reset link instead"}
-          </button>
         </div>
       </div>
 
