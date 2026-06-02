@@ -30,16 +30,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       auth: { persistSession: false },
     });
 
-    // Rate limit
+    // Rate limit — max 10 attempts per IP per 10 minutes (much more generous)
+    const clientIp = req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? 'unknown';
     const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    
     const { count, error: countErr } = await supabase
       .from("otp_codes")
       .select("*", { count: "exact", head: true })
-      .eq("email", email)
+      .eq("ip_address", clientIp)
       .gte("created_at", tenMinAgo);
 
     if (countErr) return res.status(500).json({ error: `DB rate-check error`, code: countErr.code, message: countErr.message, details: countErr.details, hint: countErr.hint });
-    if ((count ?? 0) >= 3) return res.status(429).json({ error: "Too many attempts. Wait 10 minutes." });
+    if ((count ?? 0) >= 10) return res.status(429).json({ error: "Too many OTP attempts from your IP. Wait 10 minutes." });
 
     // Generate OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
@@ -47,7 +49,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const { error: insertErr } = await supabase
       .from("otp_codes")
-      .insert({ email, code: otp, expires_at: expiresAt, used: false });
+      .insert({ email, code: otp, expires_at: expiresAt, used: false, ip_address: clientIp });
 
     if (insertErr) return res.status(500).json({ error: `DB insert error: ${insertErr.message}` });
 
