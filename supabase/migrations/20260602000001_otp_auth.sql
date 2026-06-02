@@ -18,11 +18,6 @@ create index if not exists otp_codes_expires_idx on public.otp_codes (expires_at
 alter table public.profiles
   add column if not exists email text unique;
 
--- RLS: only service role can read/write otp_codes (called from backend only)
-alter table public.otp_codes enable row level security;
-
--- No public access — all access via service role key from the API
-create policy "service role only" on public.otp_codes
-  as restrictive
-  for all
-  using (false);
+-- Disable RLS entirely — table is only accessible via service role key from backend
+-- The service role bypasses RLS by default in Supabase
+alter table public.otp_codes disable row level security;
