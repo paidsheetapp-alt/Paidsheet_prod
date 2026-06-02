@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createClient } from "@supabase/supabase-js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // Force redeploy v2
   res.setHeader("Content-Type", "application/json");
 
   const url = process.env.SUPABASE_URL ?? "MISSING";
