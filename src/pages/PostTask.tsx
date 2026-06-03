@@ -37,7 +37,10 @@ const PostTask = () => {
         return;
       }
       const user = await fetchMe();
-      if (!user) return;
+      if (!user) {
+        toast.error("Not authenticated");
+        return;
+      }
       const { data, error } = await supabase
         .from("tasks")
         .insert({
@@ -50,7 +53,12 @@ const PostTask = () => {
         .select("id")
         .single();
       if (error) {
-        toast.error(error.message);
+        console.error("Task insert error:", error);
+        toast.error(`Failed to post task: ${error.message || error.code || "Unknown error"}`);
+        return;
+      }
+      if (!data) {
+        toast.error("Task posted but could not retrieve ID");
         return;
       }
       toast.success("Task posted!");
