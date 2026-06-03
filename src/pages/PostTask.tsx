@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchMe } from "@/lib/authClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,7 +36,7 @@ const PostTask = () => {
         navigate(`/task/${t.id}`, { replace: true });
         return;
       }
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await fetchMe();
       if (!user) return;
       const { data, error } = await supabase
         .from("tasks")

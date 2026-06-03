@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchMe } from "@/lib/authClient";
 import { Coins, Search, Sparkles } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { DEMO_MODE } from "@/lib/demo";
@@ -40,7 +41,7 @@ const Browse = () => {
         setLoading(false);
         return;
       }
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await fetchMe();
       meRef.current = user?.id ?? null;
       const { data } = await supabase
         .from("tasks")

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Coins } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchMe } from "@/lib/authClient";
 import { DEMO_MODE } from "@/lib/demo";
 import { demoStore, subscribe } from "@/lib/demoStore";
 
@@ -41,7 +42,7 @@ const MyBids = () => {
         setLoading(false);
         return;
       }
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await fetchMe();
       if (!user) return;
       const { data: bs } = await supabase
         .from("bids")

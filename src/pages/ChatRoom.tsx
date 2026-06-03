@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchMe } from "@/lib/authClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -58,7 +59,7 @@ const ChatRoom = () => {
         cleanupDemo = subscribe(refresh);
         return;
       }
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await fetchMe();
       if (!user) return;
       setMe(user.id);
       const { data: c } = await supabase.from("conversations").select("*").eq("id", id).maybeSingle();
@@ -102,11 +103,9 @@ const ChatRoom = () => {
         const m = payload.new as Msg;
         setMsgs((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
         // If message is from the other user, mark conversation as read
-        supabase.auth.getUser().then(({ data }) => {
-          if (data.user && m.sender_id !== data.user.id) {
-            supabase.rpc("mark_conversation_read", { _conv_id: id });
-          }
-        });
+        if (me && m.sender_id !== me) {
+          supabase.rpc("mark_conversation_read", { _conv_id: id });
+        }
       },
     );
 
@@ -115,11 +114,9 @@ const ChatRoom = () => {
       { event: "UPDATE", schema: "public", table: "conversations", filter: `id=eq.${id}` },
       (payload) => {
         const c: any = payload.new;
-        supabase.auth.getUser().then(({ data }) => {
-          if (!data.user) return;
-          const isAsker = c.asker_id === data.user.id;
-          setOtherLastReadAt(isAsker ? c.doer_last_read_at : c.asker_last_read_at);
-        });
+        if (!me) return;
+        const isAsker = c.asker_id === me;
+        setOtherLastReadAt(isAsker ? c.doer_last_read_at : c.asker_last_read_at);
       },
     );
 
@@ -142,8 +139,7 @@ const ChatRoom = () => {
 
     ch.subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
-        const { data } = await supabase.auth.getUser();
-        if (data.user) await ch.track({ userId: data.user.id, at: Date.now() });
+        if (me) await ch.track({ userId: me, at: Date.now() });
       }
     });
 

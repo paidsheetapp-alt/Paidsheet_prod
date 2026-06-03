@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchMe } from "@/lib/authClient";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { MessageCircle } from "lucide-react";
 import { DEMO_MODE } from "@/lib/demo";
@@ -42,7 +43,7 @@ const Chats = () => {
         setLoading(false);
         return;
       }
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await fetchMe();
       if (!user) return;
       setMe(user.id);
       const { data } = await supabase

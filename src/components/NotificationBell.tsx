@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Bell, Check, MessageCircle, Coins, PartyPopper, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchMe } from "@/lib/authClient";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
@@ -44,7 +45,7 @@ export const NotificationBell = () => {
     let active = true;
 
     const load = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const user = await fetchMe();
       if (!user || !active) return;
       meRef.current = user.id;
       const { data } = await supabase
