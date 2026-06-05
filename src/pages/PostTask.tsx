@@ -48,7 +48,6 @@ const PostTask = () => {
           title: title.trim(),
           description: description.trim() || null,
           base_amount: Number(amount),
-          category,
         })
         .select("id")
         .single();
