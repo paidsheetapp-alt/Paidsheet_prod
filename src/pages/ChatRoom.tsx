@@ -96,8 +96,8 @@ const ChatRoom = () => {
       if (!id) return;
       const { data: m } = await supabase
         .from("messages")
-        .eq("conversation_id", id)
         .select("*")
+        .eq("conversation_id", id)
         .order("created_at", { ascending: true });
       
       if (m) {
