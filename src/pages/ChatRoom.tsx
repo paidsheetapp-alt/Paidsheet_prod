@@ -91,7 +91,7 @@ const ChatRoom = () => {
       return () => { cleanupDemo?.(); };
     }
 
-    // Poll for new messages every 2 seconds (workaround for realtime not working with custom auth)
+    // Poll for new messages every 500ms (instant feel without realtime)
     const pollInterval = setInterval(async () => {
       if (!id) return;
       const { data: m } = await supabase
@@ -100,7 +100,7 @@ const ChatRoom = () => {
         .eq("conversation_id", id)
         .order("created_at", { ascending: true });
       setMsgs((m ?? []) as Msg[]);
-    }, 2000);
+    }, 500);
 
     const ch = supabase.channel(`chat-room-${id}`, {
       config: { presence: { key: "" }, broadcast: { self: false } },
