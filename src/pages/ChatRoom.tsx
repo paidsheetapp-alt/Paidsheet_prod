@@ -210,61 +210,7 @@ const ChatRoom = () => {
   };
 
   const uploadFile = async (file: File) => {
-    if (!me || !id) return;
-    
-    // Check file type
-    const isImage = file.type.startsWith("image/");
-    const isPDF = file.type === "application/pdf";
-    
-    if (!isImage && !isPDF) { 
-      toast.error("Only images and PDFs are allowed"); 
-      return; 
-    }
-    
-    if (file.size > 10 * 1024 * 1024) { 
-      toast.error("File must be under 10MB"); 
-      return; 
-    }
-    
-    setUploading(true);
-    
-    if (DEMO_MODE) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        demoStore.sendMessage({ 
-          conversation_id: id, 
-          image_url: isImage ? String(reader.result) : null,
-          content: isPDF ? `[PDF: ${file.name}]` : null
-        });
-        setUploading(false);
-      };
-      reader.readAsDataURL(file);
-      return;
-    }
-    
-    const ext = file.name.split(".").pop() || (isImage ? "jpg" : "pdf");
-    const folder = isImage ? "chat-images" : "chat-files";
-    const path = `${me}/${id}/${Date.now()}.${ext}`;
-    
-    const { error: upErr } = await supabase.storage
-      .from(folder)
-      .upload(path, file, { contentType: file.type });
-    
-    if (upErr) { 
-      setUploading(false); 
-      toast.error(upErr.message); 
-      return; 
-    }
-    
-    const { error } = await supabase.from("messages").insert({
-      conversation_id: id, 
-      sender_id: me, 
-      image_url: isImage ? path : null,
-      content: isPDF ? `📎 ${file.name}` : null,
-    });
-    
-    setUploading(false);
-    if (error) toast.error(error.message);
+    toast.error("File uploads coming soon - for now use text descriptions");
   };
 
   const SignedImage = ({ path }: { path: string }) => {
