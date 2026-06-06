@@ -63,29 +63,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // If new user and no profile row exists yet, create a placeholder
   let userId = profile?.id;
   if (!profile) {
-    // Don't specify id — let Supabase generate UUID. Also don't select after insert.
+    // Generate UUID explicitly and provide it
+    const newId = crypto.randomUUID();
     const { error: insertErr } = await supabase
       .from("profiles")
-      .insert({ email: normalised });
+      .insert({ id: newId, email: normalised });
     
     if (insertErr) {
       console.error("Profile insert error:", insertErr);
       return res.status(500).json({ error: "Failed to create user account", details: insertErr?.message, code: insertErr?.code, hint: insertErr?.hint });
     }
     
-    // Now fetch the profile we just created to get the ID
-    const { data: newProfile, error: fetchErr } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("email", normalised)
-      .single();
-    
-    if (fetchErr || !newProfile) {
-      console.error("Profile fetch error after insert:", fetchErr);
-      return res.status(500).json({ error: "Failed to fetch created profile", details: fetchErr?.message });
-    }
-    
-    userId = newProfile.id;
+    userId = newId;
   }
 
   // Issue JWT
