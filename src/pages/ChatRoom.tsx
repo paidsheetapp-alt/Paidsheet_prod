@@ -94,23 +94,14 @@ const ChatRoom = () => {
     // Poll for new messages every 500ms (instant feel without realtime)
     const pollInterval = setInterval(async () => {
       if (!id) return;
-      const { data: m, error } = await supabase
+      const { data: m } = await supabase
         .from("messages")
-        .select("*")
         .eq("conversation_id", id)
+        .select("*")
         .order("created_at", { ascending: true });
       
-      if (!error && m) {
-        // Only update if there are new messages
-        setMsgs((prev) => {
-          const newIds = new Set(m.map((x) => x.id));
-          const oldIds = new Set(prev.map((x) => x.id));
-          // If counts differ or new IDs exist, update
-          if (newIds.size !== oldIds.size || Array.from(newIds).some((id) => !oldIds.has(id))) {
-            return m as Msg[];
-          }
-          return prev;
-        });
+      if (m) {
+        setMsgs(m as Msg[]);
       }
     }, 500);
 
