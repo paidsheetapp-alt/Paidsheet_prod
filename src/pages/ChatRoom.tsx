@@ -209,27 +209,60 @@ const ChatRoom = () => {
     if (error) toast.error(error.message);
   };
 
-  const uploadImage = async (file: File) => {
+  const uploadFile = async (file: File) => {
     if (!me || !id) return;
-    if (!file.type.startsWith("image/")) { toast.error("Please pick an image"); return; }
-    if (file.size > 5 * 1024 * 1024) { toast.error("Image must be under 5MB"); return; }
+    
+    // Check file type
+    const isImage = file.type.startsWith("image/");
+    const isPDF = file.type === "application/pdf";
+    
+    if (!isImage && !isPDF) { 
+      toast.error("Only images and PDFs are allowed"); 
+      return; 
+    }
+    
+    if (file.size > 10 * 1024 * 1024) { 
+      toast.error("File must be under 10MB"); 
+      return; 
+    }
+    
     setUploading(true);
+    
     if (DEMO_MODE) {
       const reader = new FileReader();
       reader.onload = () => {
-        demoStore.sendMessage({ conversation_id: id, image_url: String(reader.result) });
+        demoStore.sendMessage({ 
+          conversation_id: id, 
+          image_url: isImage ? String(reader.result) : null,
+          content: isPDF ? `[PDF: ${file.name}]` : null
+        });
         setUploading(false);
       };
       reader.readAsDataURL(file);
       return;
     }
-    const ext = file.name.split(".").pop() || "jpg";
+    
+    const ext = file.name.split(".").pop() || (isImage ? "jpg" : "pdf");
+    const folder = isImage ? "chat-images" : "chat-files";
     const path = `${me}/${id}/${Date.now()}.${ext}`;
-    const { error: upErr } = await supabase.storage.from("chat-images").upload(path, file, { contentType: file.type });
-    if (upErr) { setUploading(false); toast.error(upErr.message); return; }
+    
+    const { error: upErr } = await supabase.storage
+      .from(folder)
+      .upload(path, file, { contentType: file.type });
+    
+    if (upErr) { 
+      setUploading(false); 
+      toast.error(upErr.message); 
+      return; 
+    }
+    
     const { error } = await supabase.from("messages").insert({
-      conversation_id: id, sender_id: me, image_url: path,
+      conversation_id: id, 
+      sender_id: me, 
+      image_url: isImage ? path : null,
+      content: isPDF ? `📎 ${file.name}` : null,
     });
+    
     setUploading(false);
     if (error) toast.error(error.message);
   };
@@ -348,7 +381,7 @@ const ChatRoom = () => {
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) uploadImage(f);
+            if (f) uploadFile(f);
             e.target.value = "";
           }}
         />
