@@ -124,3 +124,23 @@
   .animate-glow-pulse { animation: glow-pulse 2.5s ease-in-out infinite; }
   .animate-float-up { animation: float-up 0.7s var(--transition-smooth) both; }
 }
+
+/* ── Safe-area insets for Capacitor / mobile native shell ── */
+@layer utilities {
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .mt-safe {
+    margin-top: env(safe-area-inset-top, 0px);
+  }
+  .mb-safe {
+    margin-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  /* Offset the main content so it doesn't hide under the fixed header */
+  .top-safe {
+    top: env(safe-area-inset-top, 0px);
+  }
+}

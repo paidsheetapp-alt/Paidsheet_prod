@@ -1,1 +1,35 @@
+# Dependencies
 node_modules
+**/node_modules
+
+# Build output
+dist
+build
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Android build artifacts
+android/build
+android/.gradle
+android/.idea
+android/app/build
+android/local.properties
+android/.externalNativeBuild
+android/.cxx
+
+# Mobile binaries
+*.apk
+*.aab
+
+# Supabase / Vercel
+.temp
+supabase/.temp
+.vercel
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log

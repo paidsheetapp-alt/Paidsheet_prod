@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { DEMO_MODE } from "@/lib/demo";
 import { NotificationBell } from "@/components/NotificationBell";
 import { getToken, fetchMe, signOut as authSignOut, getCachedUser } from "@/lib/authClient";
+import { initPushNotifications, unregisterPushToken } from "@/lib/pushNotifications";
 
 type Role = "asker" | "doer";
 
@@ -52,6 +53,13 @@ export const AppLayout = () => {
     return () => { mounted = false; };
   }, [navigate]);
 
+  // Initialize push notifications only after login is confirmed
+  useEffect(() => {
+    if (!loading && !DEMO_MODE) {
+      initPushNotifications();
+    }
+  }, [loading]);
+
   if (loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center text-muted-foreground">Loading…</div>
@@ -60,7 +68,7 @@ export const AppLayout = () => {
 
   const isAsker = role === "asker";
 
-  const signOut = () => {
+  const signOut = async () => {
     if (DEMO_MODE) {
       try {
         sessionStorage.removeItem("demo_profile");
@@ -68,6 +76,10 @@ export const AppLayout = () => {
         sessionStorage.removeItem("demo_db_v1");
       } catch {}
     } else {
+      // Remove this device's push token BEFORE clearing the session (the
+      // unregister call is JWT-authenticated), so the next user on this
+      // device doesn't inherit these notifications.
+      await unregisterPushToken();
       authSignOut();
     }
     toast.success("Signed out");
@@ -76,35 +88,37 @@ export const AppLayout = () => {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border/60 bg-background/80 px-5 py-3 backdrop-blur">
-        <Wordmark className="text-xl" />
-        <div className="flex items-center gap-2">
-          <NotificationBell />
-          <button
-            onClick={signOut}
-            className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted"
-          >
-            <LogOut className="h-3.5 w-3.5" /> Sign out
-          </button>
+      <header className="sticky top-0 z-30 flex flex-col border-b border-border/60 bg-background/80 backdrop-blur" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+        <div className="flex items-center justify-between px-5 py-3">
+          <Wordmark className="text-xl" />
+          <div className="flex items-center gap-2">
+            <NotificationBell />
+            <button
+              onClick={signOut}
+              className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Sign out
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="flex-1 pb-24">
+      <main className="flex-1 pb-safe" style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom, 0px))' }}>
         <Outlet context={{ role }} />
       </main>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
         <div className="relative mx-auto max-w-md px-2 py-2">
           {isAsker ? (
-            <div className="flex items-center">
+            <div className="grid grid-cols-5 items-center w-full">
+              <Tab to="/browse" label="Browse" Icon={Home} active={loc.pathname.startsWith("/browse")} />
               <Tab to="/my-tasks" label="Tasks" Icon={ListTodo} active={loc.pathname.startsWith("/my-tasks")} />
+              <div aria-hidden /> {/* Empty center slot for the FAB */}
               <Tab to="/chats" label="Chats" Icon={MessageCircle} active={loc.pathname.startsWith("/chat")} />
-              <div className="w-16 shrink-0" aria-hidden />
               <Tab to="/profile" label="Profile" Icon={User} active={loc.pathname.startsWith("/profile")} />
-              <div className="flex-1" aria-hidden />
             </div>
           ) : (
-            <div className="flex items-center">
+            <div className="grid grid-cols-4 items-center w-full">
               <Tab to="/browse" label="Browse" Icon={Home} active={loc.pathname.startsWith("/browse")} />
               <Tab to="/my-bids" label="My Bids" Icon={Briefcase} active={loc.pathname.startsWith("/my-bids")} />
               <Tab to="/chats" label="Chats" Icon={MessageCircle} active={loc.pathname.startsWith("/chat")} />

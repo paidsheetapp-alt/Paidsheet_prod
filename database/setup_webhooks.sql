@@ -1,0 +1,42 @@
+-- ==========================================
+-- NOTIFICATION WEBHOOKS SETUP INSTRUCTIONS
+-- ==========================================
+-- 
+-- Due to how Supabase manages webhooks and secrets securely, the easiest and most robust 
+-- way to set these up is via the Supabase Dashboard (or Supabase CLI if you prefer).
+-- 
+-- To set up these webhooks in your Supabase project:
+-- 1. Go to your Supabase Dashboard.
+-- 2. Navigate to Database > Webhooks.
+-- 3. Create the following three Webhooks:
+
+-- Webhook 1: Notify Bid Placed
+-- Name: notify-bid-placed
+-- Table: bids
+-- Events: Insert
+-- Type: Supabase Edge Function
+-- Method: POST
+-- Edge Function: notify-bid-placed
+
+-- Webhook 2: Notify Bid Accepted
+-- Name: notify-bid-accepted
+-- Table: bids
+-- Events: Update
+-- Type: Supabase Edge Function
+-- Method: POST
+-- Edge Function: notify-bid-accepted
+-- (Optional but recommended in the dashboard: set a condition to only fire when status changes to 'accepted')
+
+-- Webhook 3: Notify Task Posted
+-- Name: notify-new-task
+-- Table: tasks
+-- Events: Insert
+-- Type: Supabase Edge Function
+-- Method: POST
+-- Edge Function: notify-new-task
+
+-- Note: Ensure that you deploy the edge functions using the Supabase CLI first:
+-- supabase functions deploy notify-bid-placed
+-- supabase functions deploy notify-bid-accepted
+-- supabase functions deploy notify-new-task
+-- supabase secrets set FCM_SERVER_KEY=your_key_here

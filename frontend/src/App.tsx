@@ -7,6 +7,7 @@ import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import { AppLayout } from "@/components/AppLayout";
 import { AuthGuard } from "@/components/AuthGuard";
+import { PushBridge } from "@/components/PushBridge";
 import Browse from "./pages/Browse";
 import MyTasks from "./pages/MyTasks";
 import PostTask from "./pages/PostTask";
@@ -15,19 +16,19 @@ import Chats from "./pages/Chats";
 import ChatRoom from "./pages/ChatRoom";
 import Profile from "./pages/Profile";
 import MyBids from "./pages/MyBids";
-import ResetPassword from "./pages/ResetPassword";
-
 const queryClient = new QueryClient();
 
-const App = () => (
+const App = () => {
+
+  return (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
       <Sonner />
       <BrowserRouter>
+        <PushBridge />
         <Routes>
           <Route path="/" element={<Index />} />
-          <Route path="/reset-password" element={<ResetPassword />} />
           <Route element={<AppLayout />}>
             <Route path="/browse" element={<Browse />} />
             <Route path="/my-tasks" element={<MyTasks />} />
@@ -43,6 +44,7 @@ const App = () => (
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
-);
+  );
+};
 
 export default App;
