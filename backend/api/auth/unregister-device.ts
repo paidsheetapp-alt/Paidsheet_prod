@@ -28,8 +28,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const decoded = jwt.verify(
       authHeader.slice(7),
       process.env.JWT_SECRET!
-    ) as { sub: string };
-    userId = decoded.sub;
+    ) as { userId: string };
+    userId = decoded.userId;
   } catch {
     return res.status(401).json({ error: 'Invalid token' });
   }
