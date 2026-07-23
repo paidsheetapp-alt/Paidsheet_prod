@@ -1,0 +1,9 @@
+android
+frontend
+dist
+database
+supabase
+extras
+node_modules
+*.apk
+*.md
