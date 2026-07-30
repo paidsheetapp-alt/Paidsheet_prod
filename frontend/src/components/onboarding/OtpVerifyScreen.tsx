@@ -4,7 +4,6 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { ArrowLeft, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { verifyOtp, sendOtp } from "@/lib/authClient";
-import { DEMO_MODE, DEMO_OTP } from "@/lib/demo";
 
 export const OtpVerifyScreen = ({
   email,
@@ -28,17 +27,6 @@ export const OtpVerifyScreen = ({
   const verify = async (token: string) => {
     setLoading(true);
     try {
-      if (DEMO_MODE) {
-        if (token !== DEMO_OTP) {
-          toast.error(`Demo code is ${DEMO_OTP}`);
-          setCode("");
-          return;
-        }
-        try { sessionStorage.setItem("demo_email", email); } catch {}
-        toast.success("Verified! (demo)");
-        onVerified(true);
-        return;
-      }
       const result = await verifyOtp(email, token);
       if (!result.ok) {
         toast.error(result.error ?? "Invalid code");
@@ -58,11 +46,6 @@ export const OtpVerifyScreen = ({
   };
 
   const resend = async () => {
-    if (DEMO_MODE) {
-      toast.success(`Demo code: ${DEMO_OTP}`);
-      setResendIn(45);
-      return;
-    }
     const result = await sendOtp(email);
     if (!result.ok) toast.error(result.error ?? "Failed to resend");
     else {

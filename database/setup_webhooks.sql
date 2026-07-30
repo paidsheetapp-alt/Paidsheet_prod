@@ -1,42 +1,49 @@
 -- ==========================================
 -- NOTIFICATION WEBHOOKS SETUP INSTRUCTIONS
 -- ==========================================
--- 
--- Due to how Supabase manages webhooks and secrets securely, the easiest and most robust 
--- way to set these up is via the Supabase Dashboard (or Supabase CLI if you prefer).
--- 
--- To set up these webhooks in your Supabase project:
--- 1. Go to your Supabase Dashboard.
--- 2. Navigate to Database > Webhooks.
--- 3. Create the following three Webhooks:
+--
+-- PaidSheet push notifications are fanned out by FOUR Supabase Edge Functions,
+-- each triggered by a Database Webhook. Set these up via the Supabase Dashboard
+-- (Database > Webhooks) — or the CLI — after deploying the functions.
+--
+-- All four functions share supabase/functions/_shared/fcm.ts, which signs a
+-- Google service-account JWT from the FCM_SERVICE_ACCOUNT secret and calls the
+-- FCM HTTP v1 API. (The legacy FCM_SERVER_KEY is NOT used anymore.)
 
--- Webhook 1: Notify Bid Placed
--- Name: notify-bid-placed
--- Table: bids
--- Events: Insert
--- Type: Supabase Edge Function
--- Method: POST
--- Edge Function: notify-bid-placed
+-- ------------------------------------------------------------------
+-- 1. Deploy the edge functions (Supabase CLI):
+--
+--    supabase functions deploy notify-new-task
+--    supabase functions deploy notify-bid-placed
+--    supabase functions deploy notify-bid-accepted
+--    supabase functions deploy notify-chat
+--
+-- 2. Set the FCM service-account secret (paste the full service-account JSON):
+--
+--    supabase secrets set FCM_SERVICE_ACCOUNT="$(cat service-account.json)"
+--
+--    (The functions also rely on the auto-provided SUPABASE_URL and
+--     SUPABASE_SERVICE_ROLE_KEY secrets.)
+-- ------------------------------------------------------------------
 
--- Webhook 2: Notify Bid Accepted
--- Name: notify-bid-accepted
--- Table: bids
--- Events: Update
--- Type: Supabase Edge Function
--- Method: POST
--- Edge Function: notify-bid-accepted
--- (Optional but recommended in the dashboard: set a condition to only fire when status changes to 'accepted')
+-- Create the following FOUR webhooks (Database > Webhooks). For each:
+--   Type: Supabase Edge Function, Method: POST.
 
--- Webhook 3: Notify Task Posted
--- Name: notify-new-task
--- Table: tasks
--- Events: Insert
--- Type: Supabase Edge Function
--- Method: POST
--- Edge Function: notify-new-task
+-- Webhook 1: Notify Task Posted
+--   Table: tasks   Events: Insert
+--   Edge Function: notify-new-task
 
--- Note: Ensure that you deploy the edge functions using the Supabase CLI first:
--- supabase functions deploy notify-bid-placed
--- supabase functions deploy notify-bid-accepted
--- supabase functions deploy notify-new-task
--- supabase secrets set FCM_SERVER_KEY=your_key_here
+-- Webhook 2: Notify Bid Placed
+--   Table: bids    Events: Insert
+--   Edge Function: notify-bid-placed
+
+-- Webhook 3: Notify Bid Accepted
+--   Table: bids    Events: Update
+--   Edge Function: notify-bid-accepted
+--   (Recommended condition: only fire when status changes to 'accepted'.)
+
+-- Webhook 4: Notify Chat Message
+--   Table: messages   Events: Insert
+--   Edge Function: notify-chat
+--   (Delivers to the OTHER conversation participant. Push-only by design —
+--    per-message emails would be too noisy.)

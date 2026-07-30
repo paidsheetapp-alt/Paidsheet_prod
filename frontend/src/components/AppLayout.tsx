@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/Brand";
 import { Home, ListTodo, MessageCircle, Plus, User, LogOut, Briefcase } from "lucide-react";
 import { toast } from "sonner";
-import { DEMO_MODE } from "@/lib/demo";
 import { NotificationBell } from "@/components/NotificationBell";
 import { getToken, fetchMe, signOut as authSignOut, getCachedUser } from "@/lib/authClient";
 import { initPushNotifications, unregisterPushToken } from "@/lib/pushNotifications";
@@ -18,18 +17,6 @@ export const AppLayout = () => {
 
   useEffect(() => {
     let mounted = true;
-    if (DEMO_MODE) {
-      try {
-        const raw = sessionStorage.getItem("demo_profile");
-        if (!raw) { navigate("/", { replace: true }); return; }
-        const p = JSON.parse(raw);
-        const r = (p.role === "doer" ? "doer" : "asker") as Role;
-        setRole(r);
-        setLoading(false);
-      } catch { navigate("/", { replace: true }); }
-      return;
-    }
-
     const token = getToken();
     if (!token) { navigate("/", { replace: true }); return; }
 
@@ -55,7 +42,7 @@ export const AppLayout = () => {
 
   // Initialize push notifications only after login is confirmed
   useEffect(() => {
-    if (!loading && !DEMO_MODE) {
+    if (!loading) {
       initPushNotifications();
     }
   }, [loading]);
@@ -69,19 +56,11 @@ export const AppLayout = () => {
   const isAsker = role === "asker";
 
   const signOut = async () => {
-    if (DEMO_MODE) {
-      try {
-        sessionStorage.removeItem("demo_profile");
-        sessionStorage.removeItem("demo_email");
-        sessionStorage.removeItem("demo_db_v1");
-      } catch {}
-    } else {
-      // Remove this device's push token BEFORE clearing the session (the
-      // unregister call is JWT-authenticated), so the next user on this
-      // device doesn't inherit these notifications.
-      await unregisterPushToken();
-      authSignOut();
-    }
+    // Remove this device's push token BEFORE clearing the session (the
+    // unregister call is JWT-authenticated), so the next user on this
+    // device doesn't inherit these notifications.
+    await unregisterPushToken();
+    authSignOut();
     toast.success("Signed out");
     navigate("/", { replace: true });
   };

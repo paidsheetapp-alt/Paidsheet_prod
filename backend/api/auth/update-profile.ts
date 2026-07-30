@@ -1,46 +1,42 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import jwt from "jsonwebtoken";
 import { createClient } from "@supabase/supabase-js";
+import { applyCors, fail, validate, requireBody, requireAuth, str, optionalStr, oneOf } from "../_lib/http";
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
+const ROLES = ["asker", "doer", "both"] as const;
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  if (req.method === "OPTIONS") return res.status(200).end();
-  if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+  if (applyCors(req, res)) return;
+  if (req.method !== "POST") return fail(res, 405, "Method not allowed");
 
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith("Bearer ")) {
-    return res.status(401).json({ error: "Missing token" });
-  }
+  const auth = requireAuth(req);
+  if (!auth.ok) return fail(res, 401, "Not authenticated");
 
-  let payload: any;
-  try {
-    payload = jwt.verify(authHeader.slice(7), process.env.JWT_SECRET!);
-  } catch {
-    return res.status(401).json({ error: "Invalid or expired token" });
-  }
-
-  const { full_name, year, branch, bio, role } = req.body ?? {};
-
-  if (!full_name || !year || !branch || !role) {
-    return res.status(400).json({ error: "full_name, year, branch and role are required" });
-  }
+  const body = requireBody(req);
+  const input = validate(res, () => ({
+    full_name: str(body.full_name, "Name", { max: 100 }),
+    year: str(body.year, "Year", { max: 20 }),
+    branch: str(body.branch, "Branch", { max: 60 }),
+    role: oneOf(body.role, "Role", ROLES),
+    bio: optionalStr(body.bio, "Bio", { max: 500 }),
+  }));
+  if (!input) return;
 
   const { error } = await supabase
     .from("profiles")
-    .update({ full_name, year, branch, bio: bio ?? null, role })
-    .eq("id", payload.userId);
+    .update({
+      full_name: input.full_name,
+      year: input.year,
+      branch: input.branch,
+      bio: input.bio,
+      role: input.role,
+    })
+    .eq("id", auth.userId);
 
-  if (error) {
-    console.error("Profile update error:", error);
-    return res.status(500).json({ error: "Failed to update profile" });
-  }
-
+  if (error) return fail(res, 500, "Failed to update profile", error);
   return res.status(200).json({ ok: true });
 }

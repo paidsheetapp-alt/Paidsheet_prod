@@ -7,7 +7,6 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Camera, Check, Briefcase, Hammer } from "lucide-react";
 import { toast } from "sonner";
 import { updateProfile } from "@/lib/authClient";
-import { DEMO_MODE } from "@/lib/demo";
 
 const YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "Postgraduate"];
 const BRANCHES = [
@@ -55,13 +54,6 @@ export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onCom
     if (!isValid || loading) return;
     setLoading(true);
     try {
-      if (DEMO_MODE) {
-        const profile = { full_name: fullName.trim(), year, branch, bio: bio.trim() || null, role };
-        try { sessionStorage.setItem("demo_profile", JSON.stringify(profile)); } catch {}
-        toast.success("Profile created! (demo)");
-        onComplete();
-        return;
-      }
       const result = await updateProfile({
         full_name: fullName.trim(),
         year,

@@ -6,7 +6,6 @@ import { EmailEntryScreen } from "@/components/onboarding/EmailEntryScreen";
 import { OtpVerifyScreen } from "@/components/onboarding/OtpVerifyScreen";
 import { ProfileSetupScreen } from "@/components/onboarding/ProfileSetupScreen";
 import { fetchMe, getToken } from "@/lib/authClient";
-import { DEMO_MODE } from "@/lib/demo";
 
 type Step = "splash" | "welcome" | "email" | "otp" | "profile";
 
@@ -28,29 +27,11 @@ const Index = () => {
   };
 
   const handleSplashDone = async () => {
-    if (DEMO_MODE) {
-      const demoProfile = sessionStorage.getItem("demo_profile");
-      const demoEmail = sessionStorage.getItem("demo_email");
-      if (demoProfile && demoEmail) {
-        const p = JSON.parse(demoProfile);
-        navigate(p.role === "doer" ? "/browse" : "/my-tasks", { replace: true });
-        return;
-      }
-      setStep("welcome");
-      return;
-    }
     if (getToken()) {
       await routeAfterAuth();
     } else {
       setStep("welcome");
     }
-  };
-
-  const goAfterDemoProfile = () => {
-    const demoProfile = sessionStorage.getItem("demo_profile");
-    if (!demoProfile) return;
-    const p = JSON.parse(demoProfile);
-    navigate(p.role === "doer" ? "/browse" : "/my-tasks", { replace: true });
   };
 
   if (step === "splash") return <SplashScreen onDone={handleSplashDone} />;
@@ -73,7 +54,6 @@ const Index = () => {
       <OtpVerifyScreen
         email={pendingEmail}
         onVerified={(newUser) => {
-          if (DEMO_MODE) { setStep("profile"); return; }
           if (newUser) {
             setIsNewUser(true);
             setStep("profile");
@@ -91,7 +71,6 @@ const Index = () => {
       <ProfileSetupScreen
         email={pendingEmail}
         onComplete={async () => {
-          if (DEMO_MODE) { goAfterDemoProfile(); return; }
           await routeAfterAuth();
         }}
       />

@@ -26,11 +26,13 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ sent: 0 }), { status: 200 });
     }
 
-    // Only notify users who are doers
+    // Only notify users who do tasks ('doer' or 'both') AND haven't opted out of
+    // new-task broadcasts. This is what stops us blasting every registered device.
     const { data: doerProfiles } = await supabase
       .from('profiles')
       .select('id')
-      .eq('role', 'doer')
+      .in('role', ['doer', 'both'])
+      .eq('notify_new_tasks', true)
       .in('id', doerDevices.map((d: { user_id: string }) => d.user_id));
 
     if (!doerProfiles?.length) {

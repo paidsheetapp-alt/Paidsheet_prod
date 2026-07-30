@@ -3,8 +3,6 @@ import { Link } from "react-router-dom";
 import { Coins } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchMe } from "@/lib/authClient";
-import { DEMO_MODE } from "@/lib/demo";
-import { demoStore, subscribe } from "@/lib/demoStore";
 
 type BidRow = {
   id: string;
@@ -28,20 +26,6 @@ const MyBids = () => {
 
   useEffect(() => {
     const load = async () => {
-      if (DEMO_MODE) {
-        const list = demoStore.listMyBids().map((b) => ({
-          id: b.id,
-          task_id: b.task_id,
-          amount: b.amount,
-          status: b.status,
-          created_at: b.created_at,
-          message: b.message,
-          task: b.task ? { id: b.task.id, title: b.task.title, status: b.task.status, base_amount: b.task.base_amount } : null,
-        }));
-        setBids(list);
-        setLoading(false);
-        return;
-      }
       const user = await fetchMe();
       if (!user) return;
       const { data: bs } = await supabase
@@ -63,7 +47,6 @@ const MyBids = () => {
       setLoading(false);
     };
     load();
-    if (DEMO_MODE) return subscribe(load);
     const ch = supabase
       .channel("my-bids")
       .on("postgres_changes", { event: "*", schema: "public", table: "bids" }, load)

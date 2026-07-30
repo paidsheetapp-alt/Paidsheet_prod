@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchMe } from "@/lib/authClient";
+import { getBlockedIds } from "@/lib/moderation";
 import { Coins, Search, Sparkles } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { DEMO_MODE } from "@/lib/demo";
-import { demoStore, subscribe } from "@/lib/demoStore";
 import { toast } from "sonner";
 import { CATEGORIES, getCategory, type CategoryId } from "@/lib/categories";
 
@@ -32,15 +31,6 @@ const Browse = () => {
 
   useEffect(() => {
     const load = async () => {
-      if (DEMO_MODE) {
-        const list = demoStore.listOpenTasksForBrowse() as unknown as Task[];
-        const profs = demoStore.getProfiles(Array.from(new Set(list.map((t) => t.asker_id))));
-        const map = new Map(profs.map((p) => [p.id, p]));
-        list.forEach((t) => (t.asker = map.get(t.asker_id) as any));
-        setTasks(list);
-        setLoading(false);
-        return;
-      }
       const user = await fetchMe();
       meRef.current = user?.id ?? null;
       const { data } = await supabase
@@ -50,12 +40,12 @@ const Browse = () => {
         .order("created_at", { ascending: false });
       let list = (data ?? []).filter((t) => t.asker_id !== user?.id) as Task[];
       if (user) {
-        const { data: myBids } = await supabase
-          .from("bids")
-          .select("task_id")
-          .eq("doer_id", user.id);
+        const [{ data: myBids }, blockedIds] = await Promise.all([
+          supabase.from("bids").select("task_id").eq("doer_id", user.id),
+          getBlockedIds(),
+        ]);
         const bidIds = new Set((myBids ?? []).map((b) => b.task_id));
-        list = list.filter((t) => !bidIds.has(t.id));
+        list = list.filter((t) => !bidIds.has(t.id) && !blockedIds.has(t.asker_id));
       }
       const ids = Array.from(new Set(list.map((t) => t.asker_id)));
       if (ids.length) {
@@ -70,7 +60,6 @@ const Browse = () => {
       setLoading(false);
     };
     load();
-    if (DEMO_MODE) return subscribe(load);
 
     const handleInsert = async (payload: any) => {
       const t = payload.new as Task;

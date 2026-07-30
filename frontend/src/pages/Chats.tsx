@@ -2,10 +2,9 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchMe } from "@/lib/authClient";
+import { getBlockedIds } from "@/lib/moderation";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { MessageCircle } from "lucide-react";
-import { DEMO_MODE } from "@/lib/demo";
-import { demoStore, subscribe, DEMO_USER_ID } from "@/lib/demoStore";
 
 type Conv = {
   id: string;
@@ -25,32 +24,17 @@ const Chats = () => {
 
   useEffect(() => {
     const load = async () => {
-      if (DEMO_MODE) {
-        setMe(DEMO_USER_ID);
-        const list = demoStore.listMyConversations() as unknown as Conv[];
-        const taskMap = new Map(list.map((c) => [c.task_id, demoStore.getTask(c.task_id)]));
-        const otherIds = list.map((c) => (c.asker_id === DEMO_USER_ID ? c.doer_id : c.asker_id));
-        const profs = demoStore.getProfiles(Array.from(new Set(otherIds)));
-        const pMap = new Map(profs.map((p) => [p.id, p]));
-        const lastMap = demoStore.lastMessageByConv(list.map((c) => c.id));
-        list.forEach((c) => {
-          c.task = taskMap.get(c.task_id) as any;
-          const otherId = c.asker_id === DEMO_USER_ID ? c.doer_id : c.asker_id;
-          c.other = pMap.get(otherId) as any;
-          c.last = lastMap[c.id] ?? null;
-        });
-        setConvs(list);
-        setLoading(false);
-        return;
-      }
       const user = await fetchMe();
       if (!user) return;
       setMe(user.id);
-      const { data } = await supabase
-        .from("conversations")
-        .select("*")
-        .order("created_at", { ascending: false });
-      const list = (data ?? []) as Conv[];
+      const [{ data }, blockedIds] = await Promise.all([
+        supabase.from("conversations").select("*").order("created_at", { ascending: false }),
+        getBlockedIds(),
+      ]);
+      const list = ((data ?? []) as Conv[]).filter((c) => {
+        const otherId = c.asker_id === user.id ? c.doer_id : c.asker_id;
+        return !blockedIds.has(otherId);
+      });
 
       if (list.length) {
         const taskIds = list.map((c) => c.task_id);
@@ -82,7 +66,6 @@ const Chats = () => {
       setLoading(false);
     };
     load();
-    if (DEMO_MODE) return subscribe(load);
     const ch = supabase
       .channel("chats-list")
       .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, load)

@@ -7,8 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ArrowLeft, Check, CheckCheck, ImageIcon, Send } from "lucide-react";
 import { toast } from "sonner";
-import { DEMO_MODE } from "@/lib/demo";
-import { demoStore, subscribe, DEMO_USER_ID } from "@/lib/demoStore";
+import { ModerationMenu } from "@/components/ModerationMenu";
 
 type Msg = {
   id: string;
@@ -41,24 +40,8 @@ const ChatRoom = () => {
 
   // Load conversation, messages, set up realtime (messages + conversation + presence + typing)
   useEffect(() => {
-    let cleanupDemo: (() => void) | undefined;
     const init = async () => {
       if (!id) return;
-      if (DEMO_MODE) {
-        setMe(DEMO_USER_ID);
-        const c = demoStore.getConversation(id);
-        if (!c) { toast.error("Conversation not found"); navigate("/chats", { replace: true }); return; }
-        const oId = c.asker_id === DEMO_USER_ID ? c.doer_id : c.asker_id;
-        setOtherId(oId);
-        const prof = demoStore.getProfile(oId);
-        setOther(prof ? { full_name: prof.full_name } : null);
-        const t = demoStore.getTask(c.task_id);
-        if (t) setTask({ title: t.title, base_amount: t.base_amount });
-        const refresh = () => setMsgs(demoStore.listMessages(id) as unknown as Msg[]);
-        refresh();
-        cleanupDemo = subscribe(refresh);
-        return;
-      }
       const user = await fetchMe();
       if (!user) return;
       setMe(user.id);
@@ -87,24 +70,9 @@ const ChatRoom = () => {
     };
     init();
 
-    if (DEMO_MODE) {
-      return () => { cleanupDemo?.(); };
-    }
-
-    // Poll for new messages every 500ms (instant feel without realtime)
-    const pollInterval = setInterval(async () => {
-      if (!id) return;
-      const { data: m } = await supabase
-        .from("messages")
-        .select("*")
-        .eq("conversation_id", id)
-        .order("created_at", { ascending: true });
-      
-      if (m) {
-        setMsgs(m as Msg[]);
-      }
-    }, 500);
-
+    // New messages arrive via the realtime INSERT subscription below — no
+    // polling needed (a 500ms poll re-fetched the whole thread every half
+    // second per open chat, which does not scale).
     const ch = supabase.channel(`chat-room-${id}`, {
       config: { presence: { key: "" }, broadcast: { self: false } },
     });
@@ -158,7 +126,6 @@ const ChatRoom = () => {
     });
 
     return () => {
-      clearInterval(pollInterval);
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
       supabase.removeChannel(ch);
       channelRef.current = null;
@@ -176,7 +143,7 @@ const ChatRoom = () => {
 
   // Mark read again whenever we receive new messages from other
   useEffect(() => {
-    if (DEMO_MODE || !id || !me || msgs.length === 0) return;
+    if (!id || !me || msgs.length === 0) return;
     const last = msgs[msgs.length - 1];
     if (last.sender_id !== me) {
       supabase.rpc("mark_conversation_read", { _conv_id: id });
@@ -184,7 +151,7 @@ const ChatRoom = () => {
   }, [msgs, me, id]);
 
   const broadcastTyping = () => {
-    if (DEMO_MODE || !me || !channelRef.current) return;
+    if (!me || !channelRef.current) return;
     const now = Date.now();
     if (now - lastTypingSentRef.current < 1200) return;
     lastTypingSentRef.current = now;
@@ -197,11 +164,6 @@ const ChatRoom = () => {
     if (!content || sending || !id || !me) return;
     setSending(true);
     setText("");
-    if (DEMO_MODE) {
-      demoStore.sendMessage({ conversation_id: id, content });
-      setSending(false);
-      return;
-    }
     const { error } = await supabase.from("messages").insert({
       conversation_id: id, sender_id: me, content,
     });
@@ -268,6 +230,13 @@ const ChatRoom = () => {
             )}
           </p>
         </div>
+        {otherId && (
+          <ModerationMenu
+            targetUserId={otherId}
+            targetUserName={other?.full_name}
+            onBlocked={() => navigate("/chats", { replace: true })}
+          />
+        )}
       </header>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-2">

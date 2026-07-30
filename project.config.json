@@ -1,0 +1,28 @@
+{
+  "_comment": "CANONICAL single source of truth for PaidSheet's live infrastructure. Committed to git. Run `npm run context` to verify the working copy matches this. If anything here is wrong, fix it HERE and nowhere else.",
+  "app": {
+    "name": "PaidSheet",
+    "appId": "com.paidsheet.app"
+  },
+  "repo": {
+    "live": "https://github.com/lavishtodoornottodo/PaidSheet.git",
+    "abandoned": "https://github.com/lavenhub/PaidSheet.git"
+  },
+  "vercel": {
+    "projectName": "paidsheet",
+    "projectId": "prj_CnTqsDEg5TH2apg77lI90eKbhhyT",
+    "orgId": "team_dGmLBqNDs9UWTuIN9Iv2Qeu0",
+    "apiUrl": "https://paidsheet.vercel.app",
+    "deployDir": "backend",
+    "abandonedProject": "paid-sheet"
+  },
+  "supabase": {
+    "projectRef": "fejexfahfricnzefcljv",
+    "url": "https://fejexfahfricnzefcljv.supabase.co"
+  },
+  "frontend": {
+    "viteRoot": "frontend",
+    "envFile": "frontend/.env",
+    "expectedApiUrl": "https://paidsheet.vercel.app"
+  }
+}

@@ -5,7 +5,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchMe } from "@/lib/authClient";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "sonner";
-import { DEMO_MODE } from "@/lib/demo";
 
 type Notification = {
   id: string;
@@ -41,7 +40,6 @@ export const NotificationBell = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (DEMO_MODE) return;
     let active = true;
 
     const load = async () => {
@@ -124,8 +122,6 @@ export const NotificationBell = () => {
     setItems((prev) => prev.filter((n) => n.id !== id));
     await supabase.from("notifications").delete().eq("id", id);
   };
-
-  if (DEMO_MODE) return null;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

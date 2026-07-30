@@ -1,85 +1,102 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import jwt from "jsonwebtoken";
 import { createClient } from "@supabase/supabase-js";
+import { applyCors, fail, validate, requireBody, email, str } from "../_lib/http";
 
 const supabase = createClient(
   process.env.SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
+// Max wrong guesses allowed against a single issued OTP before it is burned.
+const MAX_ATTEMPTS = 5;
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  if (req.method === "OPTIONS") return res.status(200).end();
-  if (req.method !== "POST") return res.status(405).json({ error: "Method not allowed" });
+  if (applyCors(req, res)) return;
+  if (req.method !== "POST") return fail(res, 405, "Method not allowed");
 
-  const { email, code } = req.body ?? {};
+  const body = requireBody(req);
+  const input = validate(res, () => ({
+    email: email(body.email),
+    code: str(body.code, "Code", { min: 4, max: 12 }),
+  }));
+  if (!input) return;
+  const { email: normalised, code } = input;
 
-  if (!email || !code) {
-    return res.status(400).json({ error: "Email and code are required" });
-  }
-
-  const normalised = email.trim().toLowerCase();
-
-  // Find the latest unused, non-expired OTP for this email
+  // Fetch the latest unused, non-expired OTP for this email — WITHOUT filtering
+  // by code, so a wrong guess still lands on a row we can penalise.
   const { data: otpRow, error: fetchError } = await supabase
     .from("otp_codes")
-    .select("*")
+    .select("id, code, attempts")
     .eq("email", normalised)
-    .eq("code", code.trim())
     .eq("used", false)
     .gte("expires_at", new Date().toISOString())
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
 
-  if (fetchError || !otpRow) {
-    return res.status(401).json({ error: "Invalid or expired code. Please request a new one." });
+  if (fetchError) return fail(res, 500, "Something went wrong. Please try again.", fetchError);
+  if (!otpRow) {
+    return fail(res, 401, "Invalid or expired code. Please request a new one.");
   }
 
-  // Mark OTP as used
-  await supabase
-    .from("otp_codes")
-    .update({ used: true })
-    .eq("id", otpRow.id);
+  // Too many prior wrong guesses on this code — burn it and force a resend.
+  if ((otpRow.attempts ?? 0) >= MAX_ATTEMPTS) {
+    await supabase.from("otp_codes").update({ used: true }).eq("id", otpRow.id);
+    return fail(res, 429, "Too many attempts. Please request a new code.");
+  }
 
-  // Clean up old OTPs for this email
+  // Constant-ish comparison (codes are short; timing is not a meaningful vector).
+  if (otpRow.code !== code) {
+    const nextAttempts = (otpRow.attempts ?? 0) + 1;
+    await supabase
+      .from("otp_codes")
+      .update({ attempts: nextAttempts, used: nextAttempts >= MAX_ATTEMPTS })
+      .eq("id", otpRow.id);
+    const remaining = Math.max(0, MAX_ATTEMPTS - nextAttempts);
+    return fail(
+      res,
+      401,
+      remaining > 0
+        ? "Invalid code. Please try again."
+        : "Too many attempts. Please request a new code."
+    );
+  }
+
+  // Correct — mark used and clean up expired codes for this email.
+  await supabase.from("otp_codes").update({ used: true }).eq("id", otpRow.id);
   await supabase
     .from("otp_codes")
     .delete()
     .eq("email", normalised)
     .lt("expires_at", new Date().toISOString());
 
-  // Check if user profile exists in our profiles table
+  // Look up (or create) the user's profile row.
   const { data: profile } = await supabase
     .from("profiles")
     .select("id, full_name, year, branch, role")
     .eq("email", normalised)
     .maybeSingle();
 
-  const isNewUser = !profile?.full_name || !profile?.year || !profile?.branch || !profile?.role;
+  const isNewUser =
+    !profile?.full_name || !profile?.year || !profile?.branch || !profile?.role;
 
-  // If new user and no profile row exists yet, create a placeholder
   let userId = profile?.id;
   if (!profile) {
-    // Generate UUID explicitly and provide it
     const newId = crypto.randomUUID();
     const { error: insertErr } = await supabase
       .from("profiles")
       .insert({ id: newId, email: normalised });
-    
-    if (insertErr) {
-      console.error("Profile insert error:", insertErr);
-      return res.status(500).json({ error: "Failed to create user account", details: insertErr?.message, code: insertErr?.code, hint: insertErr?.hint });
-    }
-    
+    if (insertErr) return fail(res, 500, "Failed to create your account. Please try again.", insertErr);
     userId = newId;
   }
 
-  // Issue JWT
+  // Issue a Supabase-COMPATIBLE JWT so the client can talk to Supabase directly
+  // under Row-Level Security as this user. Requires JWT_SECRET === the project's
+  // Supabase JWT secret. Claims: sub -> auth.uid(); role -> `authenticated`
+  // Postgres role; aud -> Supabase audience; userId -> our own /api/auth/* auth.
   const token = jwt.sign(
-    { userId, email: normalised },
+    { sub: userId, role: "authenticated", aud: "authenticated", email: normalised, userId },
     process.env.JWT_SECRET!,
     { expiresIn: "30d" }
   );

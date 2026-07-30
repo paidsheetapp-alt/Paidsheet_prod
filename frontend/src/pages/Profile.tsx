@@ -4,12 +4,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { LogOut } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { LogOut, Trash2, Ban } from "lucide-react";
 import { toast } from "sonner";
-import { DEMO_MODE } from "@/lib/demo";
-import { demoStore, DEMO_USER_ID } from "@/lib/demoStore";
 import { RatingSummary } from "@/components/RatingSummary";
-import { fetchMe, getToken } from "@/lib/authClient";
+import { fetchMe } from "@/lib/authClient";
+import { listBlocked, unblockUser, deleteAccount } from "@/lib/moderation";
 
 type Profile = {
   id: string;
@@ -26,40 +26,59 @@ const Profile = () => {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<string>("");
   const [saving, setSaving] = useState(false);
+  const [blocked, setBlocked] = useState<{ id: string; full_name: string | null }[]>([]);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [notifyNew, setNotifyNew] = useState(true);
 
   useEffect(() => {
     const load = async () => {
-      if (DEMO_MODE) {
-        const p = demoStore.getProfile(DEMO_USER_ID);
-        if (!p) return;
-        const prof: Profile = {
-          id: p.id, full_name: p.full_name, branch: p.branch, year: p.year,
-          bio: p.bio ?? null, role: p.role ?? null,
-        };
-        setProfile(prof);
-        setEmail(demoStore.getMeEmail());
-        setRole(prof.role ?? "");
-        return;
-      }
       const user = await fetchMe();
       if (!user) return;
       setEmail(user.email ?? "");
       setProfile(user as Profile);
       setRole(user.role ?? "");
+      setBlocked(await listBlocked());
+      const { data: prefs } = await supabase
+        .from("profiles")
+        .select("notify_new_tasks")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (prefs) setNotifyNew((prefs as any).notify_new_tasks ?? true);
     };
     load();
   }, []);
 
+  const toggleNotifyNew = async () => {
+    if (!profile) return;
+    const next = !notifyNew;
+    setNotifyNew(next);
+    const { error } = await supabase
+      .from("profiles")
+      .update({ notify_new_tasks: next } as any)
+      .eq("id", profile.id);
+    if (error) { setNotifyNew(!next); toast.error("Couldn't update setting"); }
+  };
+
+  const handleUnblock = async (id: string) => {
+    const res = await unblockUser(id);
+    if (!res.ok) { toast.error("Couldn't unblock"); return; }
+    setBlocked((prev) => prev.filter((b) => b.id !== id));
+    toast.success("Unblocked");
+  };
+
+  const handleDelete = async () => {
+    setDeleting(true);
+    const res = await deleteAccount();
+    setDeleting(false);
+    if (!res.ok) { toast.error(res.error!); return; }
+    toast.success("Your account has been deleted.");
+    navigate("/", { replace: true });
+  };
+
   const saveRole = async () => {
     if (!profile) return;
     setSaving(true);
-    if (DEMO_MODE) {
-      demoStore.updateMyProfile({ role });
-      setProfile({ ...profile, role });
-      setSaving(false);
-      toast.success("Role updated");
-      return;
-    }
     const { error } = await supabase.from("profiles").update({ role }).eq("id", profile.id);
     setSaving(false);
     if (error) { toast.error(error.message); return; }
@@ -67,15 +86,7 @@ const Profile = () => {
   };
 
   const signOut = () => {
-    if (DEMO_MODE) {
-      try {
-        sessionStorage.removeItem("demo_profile");
-        sessionStorage.removeItem("demo_email");
-        sessionStorage.removeItem("demo_db_v1");
-      } catch {}
-    } else {
-      import("@/lib/authClient").then(({ signOut: authSignOut }) => authSignOut());
-    }
+    import("@/lib/authClient").then(({ signOut: authSignOut }) => authSignOut());
     navigate("/", { replace: true });
   };
 
@@ -96,20 +107,16 @@ const Profile = () => {
         <p className="mt-3 font-display text-xl font-bold">{profile.full_name}</p>
         <p className="text-xs text-muted-foreground">{email}</p>
         <p className="mt-1 text-sm text-muted-foreground">{profile.year} · {profile.branch}</p>
-        {!DEMO_MODE && (
-          <div className="mt-3 flex justify-center">
-            <RatingSummary userId={profile.id} />
-          </div>
-        )}
+        <div className="mt-3 flex justify-center">
+          <RatingSummary userId={profile.id} />
+        </div>
         {profile.bio && <p className="mt-3 text-sm">{profile.bio}</p>}
       </div>
 
-      {!DEMO_MODE && (
-        <div className="mt-6">
-          <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Reviews</h2>
-          <RatingSummary userId={profile.id} showList />
-        </div>
-      )}
+      <div className="mt-6">
+        <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Reviews</h2>
+        <RatingSummary userId={profile.id} showList />
+      </div>
 
       <div className="mt-6 space-y-2">
         <label className="text-sm font-medium">Role</label>
@@ -132,6 +139,44 @@ const Profile = () => {
         </Button>
       </div>
 
+      <div className="mt-6 flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3">
+        <div className="min-w-0 pr-3">
+          <p className="text-sm font-medium">New task alerts</p>
+          <p className="text-xs text-muted-foreground">Get notified when a task is posted</p>
+        </div>
+        <button
+          role="switch"
+          aria-checked={notifyNew}
+          onClick={toggleNotifyNew}
+          className={`relative h-6 w-11 shrink-0 rounded-full transition ${notifyNew ? "bg-primary" : "bg-muted"}`}
+        >
+          <span
+            className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${notifyNew ? "left-[22px]" : "left-0.5"}`}
+          />
+        </button>
+      </div>
+
+      {blocked.length > 0 && (
+        <div className="mt-8">
+          <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
+            <Ban className="h-4 w-4" /> Blocked users
+          </h2>
+          <ul className="space-y-2">
+            {blocked.map((b) => (
+              <li key={b.id} className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2.5">
+                <span className="truncate text-sm">{b.full_name ?? "Student"}</span>
+                <button
+                  onClick={() => handleUnblock(b.id)}
+                  className="shrink-0 rounded-lg px-3 py-1 text-xs font-medium text-primary hover:bg-muted"
+                >
+                  Unblock
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <Button
         variant="outline"
         onClick={signOut}
@@ -139,6 +184,33 @@ const Profile = () => {
       >
         <LogOut className="h-4 w-4" /> Sign out
       </Button>
+
+      <button
+        onClick={() => setDeleteOpen(true)}
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-medium text-destructive hover:bg-destructive/10"
+      >
+        <Trash2 className="h-4 w-4" /> Delete account
+      </button>
+
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Delete your account?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            This permanently deletes your profile, tasks, bids, chats, and ratings.
+            This cannot be undone.
+          </p>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDeleteOpen(false)} className="h-11 flex-1 rounded-xl">
+              Cancel
+            </Button>
+            <Button onClick={handleDelete} disabled={deleting} className="h-11 flex-1 rounded-xl bg-destructive text-destructive-foreground">
+              {deleting ? "Deleting…" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

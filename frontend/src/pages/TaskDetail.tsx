@@ -8,9 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { ArrowLeft, Check, Coins, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
-import { DEMO_MODE } from "@/lib/demo";
-import { demoStore, subscribe, DEMO_USER_ID } from "@/lib/demoStore";
 import { RatingDialog } from "@/components/RatingDialog";
+import { ModerationMenu } from "@/components/ModerationMenu";
 import { CheckCircle2, Star } from "lucide-react";
 
 type Task = {
@@ -55,19 +54,6 @@ const TaskDetail = () => {
 
   const refresh = async () => {
     if (!id) return;
-    if (DEMO_MODE) {
-      setUserId(DEMO_USER_ID);
-      const t = demoStore.getTask(id);
-      if (!t) { setLoading(false); return; }
-      setTask(t as Task);
-      const list = demoStore.listBidsForTask(id) as unknown as Bid[];
-      const profs = demoStore.getProfiles(Array.from(new Set(list.map((b) => b.doer_id))));
-      const map = new Map(profs.map((p) => [p.id, p]));
-      list.forEach((b) => (b.doer = map.get(b.doer_id) as any));
-      setBids(list);
-      setLoading(false);
-      return;
-    }
     const { data: t } = await supabase.from("tasks").select("*").eq("id", id).maybeSingle();
     if (!t) { setLoading(false); return; }
     setTask(t as Task);
@@ -109,14 +95,11 @@ const TaskDetail = () => {
 
   useEffect(() => {
     const init = async () => {
-      if (!DEMO_MODE) {
-        const user = await fetchMe();
-        setUserId(user?.id ?? null);
-      }
+      const user = await fetchMe();
+      setUserId(user?.id ?? null);
       await refresh();
     };
     init();
-    if (DEMO_MODE) return subscribe(refresh);
     const ch = supabase
       .channel(`task-${id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "bids", filter: `task_id=eq.${id}` }, refresh)
@@ -138,14 +121,6 @@ const TaskDetail = () => {
       return;
     }
     setSubmitting(true);
-    if (DEMO_MODE) {
-      const res = demoStore.placeBid({ task_id: task.id, amount: amt, message: bidMsg.trim() || null });
-      setSubmitting(false);
-      if (!res.ok) { toast.error(res.error!); return; }
-      toast.success("Bid placed! Asker will respond soon…");
-      setBidAmount(""); setBidMsg("");
-      return;
-    }
     const { error } = await supabase.from("bids").insert({
       task_id: task.id,
       doer_id: userId!,
@@ -161,14 +136,6 @@ const TaskDetail = () => {
 
   const acceptBid = async (bidId: string) => {
     setAccepting(bidId);
-    if (DEMO_MODE) {
-      const res = demoStore.acceptBid(bidId);
-      setAccepting(null);
-      if (!res.ok) { toast.error(res.error!); return; }
-      toast.success("Bid accepted! Chat opened.");
-      if (res.conversationId) navigate(`/chat/${res.conversationId}`);
-      return;
-    }
     const { data, error } = await supabase.rpc("accept_bid", { _bid_id: bidId });
     setAccepting(null);
     if (error) { toast.error(error.message); return; }
@@ -177,20 +144,12 @@ const TaskDetail = () => {
   };
 
   const openChatForBid = async (bidId: string) => {
-    if (DEMO_MODE) {
-      const conv = demoStore.listMyConversations().find((c) => c.bid_id === bidId);
-      if (conv) navigate(`/chat/${conv.id}`);
-      return;
-    }
     const { data } = await supabase.from("conversations").select("id").eq("bid_id", bidId).maybeSingle();
     if (data) navigate(`/chat/${data.id}`);
   };
 
   const markComplete = async () => {
-    if (!task || DEMO_MODE) {
-      if (DEMO_MODE) toast.info("Available in live mode");
-      return;
-    }
+    if (!task) return;
     if (!window.confirm("Mark this task as completed? You'll be asked to rate the doer next.")) return;
     setCompleting(true);
     const { error } = await (supabase as any).rpc("mark_task_complete", { _task_id: task.id });
@@ -213,6 +172,14 @@ const TaskDetail = () => {
         <button onClick={() => navigate(-1)} className="rounded-full p-2 hover:bg-muted">
           <ArrowLeft className="h-5 w-5" />
         </button>
+        <div className="flex-1" />
+        {!isAsker && userId && (
+          <ModerationMenu
+            targetUserId={task.asker_id}
+            reportTarget={{ type: "task", id: task.id }}
+            onBlocked={() => navigate("/browse", { replace: true })}
+          />
+        )}
       </header>
 
       <div className="rounded-2xl border border-border bg-card p-5">

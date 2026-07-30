@@ -5,7 +5,6 @@ import { Wordmark } from "@/components/Brand";
 import { ArrowLeft, Mail, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { sendOtp } from "@/lib/authClient";
-import { DEMO_MODE, DEMO_OTP } from "@/lib/demo";
 
 const DTU_DOMAIN = "@dtu.ac.in";
 
@@ -27,11 +26,6 @@ export const EmailEntryScreen = ({
     if (!isValid || loading) return;
     setLoading(true);
     try {
-      if (DEMO_MODE) {
-        toast.success(`Demo mode: use code ${DEMO_OTP}`);
-        onSent(fullEmail);
-        return;
-      }
       const result = await sendOtp(fullEmail);
       if (!result.ok) {
         toast.error(result.error ?? "Failed to send code");
