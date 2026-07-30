@@ -10,6 +10,8 @@ import { toast } from "sonner";
 import { RatingSummary } from "@/components/RatingSummary";
 import { fetchMe } from "@/lib/authClient";
 import { listBlocked, unblockUser, deleteAccount } from "@/lib/moderation";
+import { PRIVACY_POLICY_URL, SUPPORT_EMAIL } from "@/lib/appLinks";
+import { Shield, Mail } from "lucide-react";
 
 type Profile = {
   id: string;
@@ -176,6 +178,24 @@ const Profile = () => {
           </ul>
         </div>
       )}
+
+      <div className="mt-8 space-y-2">
+        <h2 className="mb-2 text-sm font-semibold text-muted-foreground">Legal &amp; support</h2>
+        <a
+          href={PRIVACY_POLICY_URL}
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm hover:bg-muted"
+        >
+          <Shield className="h-4 w-4 text-muted-foreground" /> Privacy Policy
+        </a>
+        <a
+          href={`mailto:${SUPPORT_EMAIL}?subject=PaidSheet%20support`}
+          className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm hover:bg-muted"
+        >
+          <Mail className="h-4 w-4 text-muted-foreground" /> Contact &amp; report a problem
+        </a>
+      </div>
 
       <Button
         variant="outline"
