@@ -91,7 +91,7 @@ const Chats = () => {
           {convs.map((c) => {
             const name = c.other?.full_name ?? "Student";
             const initials = name.split(" ").map((p) => p[0]).slice(0, 2).join("");
-            const role = c.asker_id === me ? "Doer" : "Asker";
+            const role = c.asker_id === me ? "Hustler" : "Bachelor";
             const preview = c.last?.image_url ? "📷 Photo" : c.last?.content ?? "Say hi 👋";
             return (
               <li key={c.id}>

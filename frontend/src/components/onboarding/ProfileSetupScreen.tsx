@@ -28,8 +28,8 @@ const BRANCHES = [
 type Role = "asker" | "doer";
 
 const ROLE_OPTIONS: { value: Role; title: string; sub: string; Icon: typeof Briefcase }[] = [
-  { value: "asker", title: "Asker", sub: "Post tasks for others to complete", Icon: Briefcase },
-  { value: "doer", title: "Doer", sub: "Bid on tasks and earn money", Icon: Hammer },
+  { value: "asker", title: "Bachelor", sub: "Post tasks for others to complete", Icon: Briefcase },
+  { value: "doer", title: "Hustler", sub: "Bid on tasks and earn money", Icon: Hammer },
 ];
 
 export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onComplete: () => void }) => {

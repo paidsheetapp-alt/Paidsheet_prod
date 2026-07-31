@@ -127,8 +127,8 @@ const Profile = () => {
             <SelectValue placeholder="Select role" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="asker">Asker</SelectItem>
-            <SelectItem value="doer">Doer</SelectItem>
+            <SelectItem value="asker">Bachelor</SelectItem>
+            <SelectItem value="doer">Hustler</SelectItem>
             <SelectItem value="both">Both</SelectItem>
           </SelectContent>
         </Select>

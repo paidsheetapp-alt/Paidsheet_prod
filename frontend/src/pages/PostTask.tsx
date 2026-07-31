@@ -126,7 +126,7 @@ const PostTask = () => {
               className="h-12 pl-9 rounded-xl border-input bg-input"
             />
           </div>
-          <p className="text-xs text-muted-foreground">Doers must bid this amount or higher.</p>
+          <p className="text-xs text-muted-foreground">Hustlers must bid this amount or higher.</p>
         </div>
       </div>
 

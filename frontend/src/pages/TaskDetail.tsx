@@ -150,7 +150,7 @@ const TaskDetail = () => {
 
   const markComplete = async () => {
     if (!task) return;
-    if (!window.confirm("Mark this task as completed? You'll be asked to rate the doer next.")) return;
+    if (!window.confirm("Mark this task as completed? You'll be asked to rate the hustler next.")) return;
     setCompleting(true);
     const { error } = await (supabase as any).rpc("mark_task_complete", { _task_id: task.id });
     setCompleting(false);
@@ -259,7 +259,7 @@ const TaskDetail = () => {
           <Textarea
             value={bidMsg}
             onChange={(e) => setBidMsg(e.target.value)}
-            placeholder="Optional message to the asker…"
+            placeholder="Optional message to the bachelor…"
             maxLength={300}
             className="min-h-[72px] rounded-xl border-input bg-input resize-none"
           />
