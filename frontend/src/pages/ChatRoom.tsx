@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchMe } from "@/lib/authClient";
+import { currentUser } from "@/lib/authClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -42,7 +42,7 @@ const ChatRoom = () => {
   useEffect(() => {
     const init = async () => {
       if (!id) return;
-      const user = await fetchMe();
+      const user = await currentUser();
       if (!user) return;
       setMe(user.id);
       const { data: c } = await supabase.from("conversations").select("*").eq("id", id).maybeSingle();
@@ -70,9 +70,25 @@ const ChatRoom = () => {
     };
     init();
 
-    // New messages arrive via the realtime INSERT subscription below — no
-    // polling needed (a 500ms poll re-fetched the whole thread every half
-    // second per open chat, which does not scale).
+    // Realtime (below) delivers instantly when it's available; this 2s poll is a
+    // reliable fallback so messages never require a manual refresh. It only runs
+    // while a single chat is open, and skips the state update when nothing
+    // changed (avoids needless re-renders).
+    const pollInterval = setInterval(async () => {
+      if (!id) return;
+      const { data: m } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("conversation_id", id)
+        .order("created_at", { ascending: true });
+      if (!m) return;
+      setMsgs((prev) => {
+        const last = m[m.length - 1] as Msg | undefined;
+        if (prev.length === m.length && prev[prev.length - 1]?.id === last?.id) return prev;
+        return m as Msg[];
+      });
+    }, 2000);
+
     const ch = supabase.channel(`chat-room-${id}`, {
       config: { presence: { key: "" }, broadcast: { self: false } },
     });
@@ -126,6 +142,7 @@ const ChatRoom = () => {
     });
 
     return () => {
+      clearInterval(pollInterval);
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
       supabase.removeChannel(ch);
       channelRef.current = null;
@@ -164,11 +181,15 @@ const ChatRoom = () => {
     if (!content || sending || !id || !me) return;
     setSending(true);
     setText("");
-    const { error } = await supabase.from("messages").insert({
-      conversation_id: id, sender_id: me, content,
-    });
+    const { data, error } = await supabase
+      .from("messages")
+      .insert({ conversation_id: id, sender_id: me, content })
+      .select()
+      .single();
     setSending(false);
-    if (error) toast.error(error.message);
+    if (error) { toast.error(error.message); setText(content); return; }
+    // Optimistically show my own message immediately (realtime uses self:false).
+    if (data) setMsgs((prev) => (prev.some((x) => x.id === (data as Msg).id) ? prev : [...prev, data as Msg]));
   };
 
   const uploadFile = async (file: File) => {
@@ -204,8 +225,8 @@ const ChatRoom = () => {
       : null;
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border/60 bg-background/90 px-4 py-3 backdrop-blur">
+    <div className="fixed inset-0 flex flex-col bg-background">
+      <header className="flex items-center gap-3 border-b border-border/60 bg-background/90 px-4 py-3 backdrop-blur" style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}>
         <button onClick={() => navigate(-1)} className="rounded-full p-2 hover:bg-muted">
           <ArrowLeft className="h-5 w-5" />
         </button>
@@ -288,7 +309,7 @@ const ChatRoom = () => {
         )}
       </div>
 
-      <form onSubmit={send} className="sticky bottom-0 flex items-center gap-2 border-t border-border/60 bg-background/95 px-3 py-2 backdrop-blur">
+      <form onSubmit={send} className="flex items-center gap-2 border-t border-border/60 bg-background/95 px-3 py-2 backdrop-blur" style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' }}>
         <input
           ref={fileRef}
           type="file"

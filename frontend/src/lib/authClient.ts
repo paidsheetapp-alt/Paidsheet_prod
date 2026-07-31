@@ -72,6 +72,15 @@ export async function verifyOtp(
   }
 }
 
+/**
+ * The current user, fast. Returns the cached user instantly (no network) when
+ * available — which is the case on every tab switch — and only hits the network
+ * the first time, when the cache is still cold. This keeps navigation snappy.
+ */
+export async function currentUser(): Promise<AuthUser | null> {
+  return getCachedUser() ?? (await fetchMe());
+}
+
 export async function fetchMe(): Promise<AuthUser | null> {
   const token = getToken();
   if (!token) return null;

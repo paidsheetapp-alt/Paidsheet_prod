@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchMe } from "@/lib/authClient";
+import { currentUser } from "@/lib/authClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,7 +24,7 @@ const PostTask = () => {
     if (!isValid || loading) return;
     setLoading(true);
     try {
-      const user = await fetchMe();
+      const user = await currentUser();
       if (!user) {
         toast.error("Not authenticated");
         return;

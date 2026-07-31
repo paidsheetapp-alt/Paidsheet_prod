@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchMe } from "@/lib/authClient";
+import { currentUser } from "@/lib/authClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -83,7 +83,7 @@ const TaskDetail = () => {
 
     const accepted = list.find((b) => b.status === "accepted");
     if (accepted) {
-      const user = await fetchMe();
+      const user = await currentUser();
       const meId = user?.id;
       const otherId = meId === (t as Task).asker_id ? accepted.doer_id : (t as Task).asker_id;
       const { data: cp } = await supabase
@@ -95,7 +95,7 @@ const TaskDetail = () => {
 
   useEffect(() => {
     const init = async () => {
-      const user = await fetchMe();
+      const user = await currentUser();
       setUserId(user?.id ?? null);
       await refresh();
     };

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchMe } from "@/lib/authClient";
+import { currentUser } from "@/lib/authClient";
 import { getBlockedIds } from "@/lib/moderation";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { MessageCircle } from "lucide-react";
@@ -24,11 +24,11 @@ const Chats = () => {
 
   useEffect(() => {
     const load = async () => {
-      const user = await fetchMe();
+      const user = await currentUser();
       if (!user) return;
       setMe(user.id);
       const [{ data }, blockedIds] = await Promise.all([
-        supabase.from("conversations").select("*").order("created_at", { ascending: false }),
+        supabase.from("conversations").select("id,task_id,asker_id,doer_id,created_at").order("created_at", { ascending: false }),
         getBlockedIds(),
       ]);
       const list = ((data ?? []) as Conv[]).filter((c) => {

@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { LogOut, Trash2, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { RatingSummary } from "@/components/RatingSummary";
-import { fetchMe } from "@/lib/authClient";
+import { currentUser } from "@/lib/authClient";
 import { listBlocked, unblockUser, deleteAccount } from "@/lib/moderation";
 import { PRIVACY_POLICY_URL, SUPPORT_EMAIL } from "@/lib/appLinks";
 import { Shield, Mail } from "lucide-react";
@@ -35,7 +35,7 @@ const Profile = () => {
 
   useEffect(() => {
     const load = async () => {
-      const user = await fetchMe();
+      const user = await currentUser();
       if (!user) return;
       setEmail(user.email ?? "");
       setProfile(user as Profile);

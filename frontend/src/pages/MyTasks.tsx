@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchMe } from "@/lib/authClient";
+import { currentUser } from "@/lib/authClient";
 import { Coins, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -28,7 +28,7 @@ const MyTasks = () => {
 
   useEffect(() => {
     const load = async () => {
-      const user = await fetchMe();
+      const user = await currentUser();
       if (!user) return;
       const { data } = await supabase
         .from("tasks")

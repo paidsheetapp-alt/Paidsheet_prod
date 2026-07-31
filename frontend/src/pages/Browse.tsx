@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { fetchMe } from "@/lib/authClient";
+import { currentUser } from "@/lib/authClient";
 import { getBlockedIds } from "@/lib/moderation";
 import { Coins, Search, Sparkles } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -31,11 +31,11 @@ const Browse = () => {
 
   useEffect(() => {
     const load = async () => {
-      const user = await fetchMe();
+      const user = await currentUser();
       meRef.current = user?.id ?? null;
       const { data } = await supabase
         .from("tasks")
-        .select("*")
+        .select("id,title,description,base_amount,status,category,created_at,asker_id")
         .eq("status", "open")
         .order("created_at", { ascending: false });
       let list = (data ?? []).filter((t) => t.asker_id !== user?.id) as Task[];
