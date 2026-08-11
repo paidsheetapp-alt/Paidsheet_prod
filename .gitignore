@@ -36,3 +36,6 @@ Thumbs.db
 
 .vercel
 .env*
+
+# Local paste area for downloaded credentials (google-services.json, service-account keys) — never commit
+files/

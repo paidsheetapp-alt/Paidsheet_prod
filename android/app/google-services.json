@@ -1,36 +1,26 @@
 {
   "project_info": {
-    "project_number": "52076470955",
-    "project_id": "paidsheet-993e8",
-    "storage_bucket": "paidsheet-993e8.firebasestorage.app"
+    "project_number": "1034584077164",
+    "project_id": "paidsheet-2a327",
+    "storage_bucket": "paidsheet-2a327.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:52076470955:android:26e86967ddf818a271cdee",
+        "mobilesdk_app_id": "1:1034584077164:android:295efd36b2a61afe703949",
         "android_client_info": {
           "package_name": "com.paidsheet.app"
         }
       },
-      "oauth_client": [
-        {
-          "client_id": "52076470955-5fhcf4qn2gb8l6a3lgmmjrfd9adrmq3t.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
+      "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyCQBPYVtHne_ZPkFmhVTSg2ohvqqGRiWOQ"
+          "current_key": "AIzaSyB9-A9gFT-UVyfNBhLcd1dh-GY9zPQJgW4"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "52076470955-5fhcf4qn2gb8l6a3lgmmjrfd9adrmq3t.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
+          "other_platform_oauth_client": []
         }
       }
     }
