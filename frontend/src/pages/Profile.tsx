@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -11,7 +11,10 @@ import { RatingSummary } from "@/components/RatingSummary";
 import { currentUser } from "@/lib/authClient";
 import { listBlocked, unblockUser, deleteAccount } from "@/lib/moderation";
 import { PRIVACY_POLICY_URL, SUPPORT_EMAIL } from "@/lib/appLinks";
-import { Shield, Mail } from "lucide-react";
+import { Shield, Mail, Camera } from "lucide-react";
+import { BACHELOR_LABEL, HUSTLER_LABEL } from "@/lib/roles";
+import { Skeleton } from "@/components/ui/skeleton";
+import { uploadAvatar } from "@/lib/avatar";
 
 type Profile = {
   id: string;
@@ -20,6 +23,7 @@ type Profile = {
   year: string | null;
   bio: string | null;
   role: string | null;
+  avatar_url: string | null;
 };
 
 const Profile = () => {
@@ -32,6 +36,18 @@ const Profile = () => {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [notifyNew, setNotifyNew] = useState(true);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const changeAvatar = async (file: File) => {
+    if (!profile || avatarUploading) return;
+    setAvatarUploading(true);
+    const res = await uploadAvatar(file, profile.id);
+    setAvatarUploading(false);
+    if (!res.ok) { toast.error(res.error ?? "Couldn't upload photo"); return; }
+    setProfile((p) => (p ? { ...p, avatar_url: res.url ?? null } : p));
+    toast.success("Photo updated");
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -92,7 +108,21 @@ const Profile = () => {
     navigate("/", { replace: true });
   };
 
-  if (!profile) return <p className="px-5 pt-10 text-center text-sm text-muted-foreground">Loading…</p>;
+  if (!profile) {
+    return (
+      <div className="px-5 pt-4">
+        <Skeleton className="mb-4 h-9 w-32" />
+        <div className="rounded-2xl border border-border bg-card p-5 text-center">
+          <Skeleton className="mx-auto h-20 w-20 rounded-full" />
+          <Skeleton className="mx-auto mt-3 h-5 w-40" />
+          <Skeleton className="mx-auto mt-2 h-3 w-52" />
+          <Skeleton className="mx-auto mt-2 h-3 w-32" />
+        </div>
+        <Skeleton className="mt-6 h-12 w-full rounded-xl" />
+        <Skeleton className="mt-3 h-11 w-full rounded-xl" />
+      </div>
+    );
+  }
 
   const initials = (profile.full_name ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 
@@ -101,11 +131,34 @@ const Profile = () => {
       <h1 className="font-display text-3xl font-bold tracking-tight mb-4">Profile</h1>
 
       <div className="rounded-2xl border border-border bg-card p-5 text-center">
-        <Avatar className="mx-auto h-20 w-20 border-2 border-primary/30 bg-gradient-gold-soft">
-          <AvatarFallback className="bg-transparent font-display text-2xl font-bold text-primary">
-            {initials || "?"}
-          </AvatarFallback>
-        </Avatar>
+        <div className="relative mx-auto h-20 w-20">
+          <Avatar className="h-20 w-20 border-2 border-primary/30 bg-gradient-gold-soft">
+            {profile.avatar_url && <AvatarImage src={profile.avatar_url} alt={profile.full_name ?? "You"} />}
+            <AvatarFallback className="bg-transparent font-display text-2xl font-bold text-primary">
+              {initials || "?"}
+            </AvatarFallback>
+          </Avatar>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) changeAvatar(f);
+              e.target.value = "";
+            }}
+          />
+          <button
+            type="button"
+            disabled={avatarUploading}
+            onClick={() => fileRef.current?.click()}
+            className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full bg-gradient-gold text-primary-foreground shadow-gold disabled:opacity-50"
+            aria-label="Change photo"
+          >
+            <Camera className="h-3.5 w-3.5" />
+          </button>
+        </div>
         <p className="mt-3 font-display text-xl font-bold">{profile.full_name}</p>
         <p className="text-xs text-muted-foreground">{email}</p>
         <p className="mt-1 text-sm text-muted-foreground">{profile.year} · {profile.branch}</p>
@@ -127,8 +180,8 @@ const Profile = () => {
             <SelectValue placeholder="Select role" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="asker">Bachelor</SelectItem>
-            <SelectItem value="doer">Hustler</SelectItem>
+            <SelectItem value="asker">{BACHELOR_LABEL}</SelectItem>
+            <SelectItem value="doer">{HUSTLER_LABEL}</SelectItem>
             <SelectItem value="both">Both</SelectItem>
           </SelectContent>
         </Select>

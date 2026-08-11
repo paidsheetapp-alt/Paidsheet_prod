@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUser } from "@/lib/authClient";
 import { Coins, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CardListSkeleton, LoadError } from "@/components/ui/query-state";
+import { PullToRefresh } from "@/components/PullToRefresh";
 
 type Task = {
   id: string;
@@ -21,42 +24,58 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "Cancelled",
 };
 
+async function fetchMyTasks(): Promise<{ tasks: Task[]; bidCounts: Record<string, number> }> {
+  const user = await currentUser();
+  if (!user) return { tasks: [], bidCounts: {} };
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("*")
+    .eq("asker_id", user.id)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  const tasks = (data ?? []) as Task[];
+  const bidCounts: Record<string, number> = {};
+  if (tasks.length) {
+    const { data: bids } = await supabase
+      .from("bids")
+      .select("task_id")
+      .in("task_id", tasks.map((d) => d.id));
+    bids?.forEach((b) => { bidCounts[b.task_id] = (bidCounts[b.task_id] ?? 0) + 1; });
+  }
+  return { tasks, bidCounts };
+}
+
 const MyTasks = () => {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [bidCounts, setBidCounts] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["my-tasks"],
+    queryFn: fetchMyTasks,
+  });
+  const tasks = data?.tasks ?? [];
+  const bidCounts = data?.bidCounts ?? {};
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const load = async () => {
-      const user = await currentUser();
-      if (!user) return;
-      const { data } = await supabase
-        .from("tasks")
-        .select("*")
-        .eq("asker_id", user.id)
-        .order("created_at", { ascending: false });
-      setTasks((data ?? []) as Task[]);
-      if (data?.length) {
-        const { data: bids } = await supabase
-          .from("bids")
-          .select("task_id")
-          .in("task_id", data.map((d) => d.id));
-        const counts: Record<string, number> = {};
-        bids?.forEach((b) => { counts[b.task_id] = (counts[b.task_id] ?? 0) + 1; });
-        setBidCounts(counts);
-      }
-      setLoading(false);
+    const invalidate = () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(
+        () => queryClient.invalidateQueries({ queryKey: ["my-tasks"] }),
+        400,
+      );
     };
-    load();
     const ch = supabase
       .channel("my-tasks")
-      .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, load)
-      .on("postgres_changes", { event: "*", schema: "public", table: "bids" }, load)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, invalidate)
+      .on("postgres_changes", { event: "*", schema: "public", table: "bids" }, invalidate)
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
-  }, []);
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      supabase.removeChannel(ch);
+    };
+  }, [queryClient]);
 
   return (
+    <PullToRefresh onRefresh={() => refetch()}>
     <div className="px-5 pt-4 animate-fade-in">
       <div className="mb-4 flex items-end justify-between">
         <div>
@@ -70,8 +89,10 @@ const MyTasks = () => {
         </Link>
       </div>
 
-      {loading ? (
-        <p className="text-center text-sm text-muted-foreground py-10">Loading…</p>
+      {isLoading ? (
+        <CardListSkeleton rows={4} />
+      ) : isError ? (
+        <LoadError onRetry={() => refetch()} message="Couldn't load your tasks. Check your connection and try again." />
       ) : tasks.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-10 text-center">
           <p className="text-sm text-muted-foreground mb-4">No tasks yet. Post your first one!</p>
@@ -82,7 +103,7 @@ const MyTasks = () => {
       ) : (
         <ul className="space-y-3">
           {tasks.map((t) => (
-            <li key={t.id}>
+            <li key={t.id} className="cv-auto">
               <Link
                 to={`/task/${t.id}`}
                 className="block rounded-2xl border border-border bg-card p-4 transition hover:border-primary/40"
@@ -100,7 +121,7 @@ const MyTasks = () => {
                     t.status === "assigned" ? "bg-success/15 text-success" :
                     "bg-muted text-muted-foreground"
                   }`}>
-                    {STATUS_LABEL[t.status]}
+                    {STATUS_LABEL[t.status] ?? t.status}
                   </span>
                   <span className="text-muted-foreground">{bidCounts[t.id] ?? 0} bids</span>
                 </div>
@@ -110,6 +131,7 @@ const MyTasks = () => {
         </ul>
       )}
     </div>
+    </PullToRefresh>
   );
 };
 

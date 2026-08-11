@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowLeft, Coins } from "lucide-react";
 import { toast } from "sonner";
+import { notifySuccess } from "@/lib/haptics";
 import { CATEGORIES, type CategoryId } from "@/lib/categories";
 
 const PostTask = () => {
@@ -48,6 +49,7 @@ const PostTask = () => {
         toast.error("Task posted but could not retrieve ID");
         return;
       }
+      notifySuccess();
       toast.success("Task posted!");
       navigate(`/task/${data.id}`, { replace: true });
     } finally {

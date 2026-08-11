@@ -1,16 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUser } from "@/lib/authClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ArrowLeft, Check, Coins, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { RatingDialog } from "@/components/RatingDialog";
 import { ModerationMenu } from "@/components/ModerationMenu";
 import { CheckCircle2, Star } from "lucide-react";
+import { HUSTLER_LABEL } from "@/lib/roles";
+import { Skeleton } from "@/components/ui/skeleton";
+import { LoadError } from "@/components/ui/query-state";
+import { tapMedium, notifySuccess, notifyError } from "@/lib/haptics";
 
 type Task = {
   id: string;
@@ -33,79 +39,91 @@ type Bid = {
   message: string | null;
   status: string;
   created_at: string;
-  doer?: { full_name: string | null; branch: string | null; year: string | null };
+  doer?: { full_name: string | null; branch: string | null; year: string | null; avatar_url: string | null };
 };
+
+type TaskDetailData = {
+  me: string | null;
+  task: Task | null;
+  bids: Bid[];
+  ratings: RatingRow[];
+  counterpart: { id: string; full_name: string | null } | null;
+};
+
+async function fetchTaskDetail(id: string): Promise<TaskDetailData> {
+  const user = await currentUser();
+  const me = user?.id ?? null;
+  const { data: t, error } = await supabase.from("tasks").select("*").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!t) return { me, task: null, bids: [], ratings: [], counterpart: null };
+
+  const [{ data: bs }, { data: rts }] = await Promise.all([
+    supabase.from("bids").select("*").eq("task_id", id).order("created_at", { ascending: false }),
+    (supabase as any).from("ratings").select("rater_id, ratee_id, stars").eq("task_id", id),
+  ]);
+  const list = (bs ?? []) as Bid[];
+  if (list.length) {
+    const ids = Array.from(new Set(list.map((b) => b.doer_id)));
+    const { data: profs } = await supabase
+      .from("profiles")
+      .select("id, full_name, branch, year, avatar_url")
+      .in("id", ids);
+    const map = new Map(profs?.map((p) => [p.id, p]));
+    list.forEach((b) => (b.doer = map.get(b.doer_id) as any));
+  }
+
+  let counterpart: TaskDetailData["counterpart"] = null;
+  const accepted = list.find((b) => b.status === "accepted");
+  if (accepted) {
+    const otherId = me === (t as Task).asker_id ? accepted.doer_id : (t as Task).asker_id;
+    const { data: cp } = await supabase.from("profiles").select("id, full_name").eq("id", otherId).maybeSingle();
+    counterpart = cp as any;
+  }
+  return { me, task: t as Task, bids: list, ratings: (rts ?? []) as RatingRow[], counterpart };
+}
 
 const TaskDetail = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [userId, setUserId] = useState<string | null>(null);
-  const [task, setTask] = useState<Task | null>(null);
-  const [bids, setBids] = useState<Bid[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["task", id],
+    queryFn: () => fetchTaskDetail(id!),
+    enabled: !!id,
+  });
+
+  const userId = data?.me ?? null;
+  const task = data?.task ?? null;
+  const bids = data?.bids ?? [];
+  const ratings = data?.ratings ?? [];
+  const counterpart = data?.counterpart ?? null;
+
   const [bidAmount, setBidAmount] = useState("");
   const [bidMsg, setBidMsg] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [accepting, setAccepting] = useState<string | null>(null);
   const [completing, setCompleting] = useState(false);
-  const [ratings, setRatings] = useState<RatingRow[]>([]);
   const [rateOpen, setRateOpen] = useState(false);
-  const [counterpart, setCounterpart] = useState<{ id: string; full_name: string | null } | null>(null);
+  const [confirmComplete, setConfirmComplete] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const refresh = async () => {
-    if (!id) return;
-    const { data: t } = await supabase.from("tasks").select("*").eq("id", id).maybeSingle();
-    if (!t) { setLoading(false); return; }
-    setTask(t as Task);
-    const { data: bs } = await supabase
-      .from("bids")
-      .select("*")
-      .eq("task_id", id)
-      .order("created_at", { ascending: false });
-    const list = (bs ?? []) as Bid[];
-    if (list.length) {
-      const ids = Array.from(new Set(list.map((b) => b.doer_id)));
-      const { data: profs } = await supabase
-        .from("profiles")
-        .select("id, full_name, branch, year")
-        .in("id", ids);
-      const map = new Map(profs?.map((p) => [p.id, p]));
-      list.forEach((b) => (b.doer = map.get(b.doer_id) as any));
-    }
-    setBids(list);
-
-    // Load ratings + counterpart for this task (non-demo)
-    const { data: rts } = await (supabase as any)
-      .from("ratings")
-      .select("rater_id, ratee_id, stars")
-      .eq("task_id", id);
-    setRatings((rts ?? []) as RatingRow[]);
-
-    const accepted = list.find((b) => b.status === "accepted");
-    if (accepted) {
-      const user = await currentUser();
-      const meId = user?.id;
-      const otherId = meId === (t as Task).asker_id ? accepted.doer_id : (t as Task).asker_id;
-      const { data: cp } = await supabase
-        .from("profiles").select("id, full_name").eq("id", otherId).maybeSingle();
-      setCounterpart(cp as any);
-    }
-    setLoading(false);
-  };
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["task", id] });
 
   useEffect(() => {
-    const init = async () => {
-      const user = await currentUser();
-      setUserId(user?.id ?? null);
-      await refresh();
+    if (!id) return;
+    const debounced = () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(invalidate, 300);
     };
-    init();
     const ch = supabase
       .channel(`task-${id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "bids", filter: `task_id=eq.${id}` }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter: `id=eq.${id}` }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "bids", filter: `task_id=eq.${id}` }, debounced)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter: `id=eq.${id}` }, debounced)
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      supabase.removeChannel(ch);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -120,6 +138,7 @@ const TaskDetail = () => {
       toast.error(`Bid must be at least ₹${Number(task.base_amount).toFixed(0)}`);
       return;
     }
+    tapMedium();
     setSubmitting(true);
     const { error } = await supabase.from("bids").insert({
       task_id: task.id,
@@ -128,39 +147,57 @@ const TaskDetail = () => {
       message: bidMsg.trim() || null,
     });
     setSubmitting(false);
-    if (error) { toast.error(error.message); return; }
+    if (error) { notifyError(); toast.error(error.message); return; }
+    notifySuccess();
     toast.success("Bid placed!");
     setBidAmount(""); setBidMsg("");
-    refresh();
+    invalidate();
   };
 
   const acceptBid = async (bidId: string) => {
     setAccepting(bidId);
-    const { data, error } = await supabase.rpc("accept_bid", { _bid_id: bidId });
+    const { data: convId, error } = await supabase.rpc("accept_bid", { _bid_id: bidId });
     setAccepting(null);
-    if (error) { toast.error(error.message); return; }
+    if (error) { notifyError(); toast.error(error.message); return; }
+    notifySuccess();
     toast.success("Bid accepted! Chat opened.");
-    if (data) navigate(`/chat/${data}`);
+    if (convId) navigate(`/chat/${convId}`);
   };
 
   const openChatForBid = async (bidId: string) => {
-    const { data } = await supabase.from("conversations").select("id").eq("bid_id", bidId).maybeSingle();
-    if (data) navigate(`/chat/${data.id}`);
+    const { data: conv } = await supabase.from("conversations").select("id").eq("bid_id", bidId).maybeSingle();
+    if (conv) navigate(`/chat/${conv.id}`);
   };
 
-  const markComplete = async () => {
+  const doMarkComplete = async () => {
     if (!task) return;
-    if (!window.confirm("Mark this task as completed? You'll be asked to rate the hustler next.")) return;
+    setConfirmComplete(false);
     setCompleting(true);
     const { error } = await (supabase as any).rpc("mark_task_complete", { _task_id: task.id });
     setCompleting(false);
-    if (error) { toast.error(error.message); return; }
+    if (error) { notifyError(); toast.error(error.message); return; }
+    notifySuccess();
     toast.success("Task marked complete!");
     setRateOpen(true);
-    refresh();
+    invalidate();
   };
 
-  if (loading) return <p className="px-5 pt-10 text-center text-sm text-muted-foreground">Loading…</p>;
+  if (isLoading) {
+    return (
+      <div className="px-5 pt-4">
+        <Skeleton className="mb-4 h-9 w-9 rounded-full" />
+        <div className="rounded-2xl border border-border bg-card p-5">
+          <Skeleton className="h-7 w-3/4" />
+          <Skeleton className="mt-3 h-4 w-full" />
+          <Skeleton className="mt-1.5 h-4 w-2/3" />
+          <Skeleton className="mt-3 h-5 w-20 rounded-full" />
+        </div>
+        <Skeleton className="mt-6 h-5 w-24" />
+        <Skeleton className="mt-3 h-20 w-full rounded-2xl" />
+      </div>
+    );
+  }
+  if (isError) return <div className="px-5 pt-10"><LoadError onRetry={() => refetch()} /></div>;
   if (!task) return <p className="px-5 pt-10 text-center text-sm text-muted-foreground">Task not found.</p>;
 
   const myRating = ratings.find((r) => r.rater_id === userId);
@@ -169,7 +206,7 @@ const TaskDetail = () => {
   return (
     <div className="px-5 pt-4 animate-fade-in">
       <header className="mb-4 flex items-center gap-2">
-        <button onClick={() => navigate(-1)} className="rounded-full p-2 hover:bg-muted">
+        <button onClick={() => navigate(-1)} aria-label="Go back" className="rounded-full p-2 hover:bg-muted">
           <ArrowLeft className="h-5 w-5" />
         </button>
         <div className="flex-1" />
@@ -191,7 +228,7 @@ const TaskDetail = () => {
         </div>
         {task.description && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{task.description}</p>}
         <div className="mt-3 text-xs">
-          <span className={`inline-block rounded-full px-2 py-0.5 font-medium ${
+          <span className={`inline-block rounded-full px-2 py-0.5 font-medium capitalize ${
             task.status === "open" ? "bg-primary/15 text-primary" :
             task.status === "assigned" ? "bg-success/15 text-success" :
             task.status === "completed" ? "bg-primary/15 text-primary" :
@@ -204,7 +241,7 @@ const TaskDetail = () => {
 
       {isAsker && task.status === "assigned" && (
         <Button
-          onClick={markComplete}
+          onClick={() => setConfirmComplete(true)}
           disabled={completing}
           className="mt-4 h-11 w-full rounded-xl bg-gradient-gold text-primary-foreground shadow-gold disabled:opacity-40"
         >
@@ -240,7 +277,7 @@ const TaskDetail = () => {
           onOpenChange={setRateOpen}
           taskId={task.id}
           rateeName={counterpart.full_name}
-          onSubmitted={refresh}
+          onSubmitted={invalidate}
         />
       )}
 
@@ -259,7 +296,7 @@ const TaskDetail = () => {
           <Textarea
             value={bidMsg}
             onChange={(e) => setBidMsg(e.target.value)}
-            placeholder="Optional message to the bachelor…"
+            placeholder={`Optional message to the ${HUSTLER_LABEL.split(" ")[0]}…`}
             maxLength={300}
             className="min-h-[72px] rounded-xl border-input bg-input resize-none"
           />
@@ -276,7 +313,7 @@ const TaskDetail = () => {
       {!isAsker && myBid && (
         <div className="mt-6 rounded-2xl border border-primary/30 bg-gradient-gold-soft p-4 text-sm">
           <p className="font-semibold text-primary">Your bid: ₹{Number(myBid.amount).toFixed(0)}</p>
-          <p className="text-muted-foreground">Status: {myBid.status}</p>
+          <p className="text-muted-foreground capitalize">Status: {myBid.status}</p>
           {myBid.status === "accepted" && (
             <Button
               size="sm"
@@ -298,18 +335,20 @@ const TaskDetail = () => {
         ) : (
           <ul className="space-y-2">
             {bids.map((b) => {
-              const initials = (b.doer?.full_name ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("");
+              const name = b.doer?.full_name ?? "Student";
+              const initials = name.split(" ").map((p) => p[0]).slice(0, 2).join("");
               return (
                 <li key={b.id} className={`rounded-2xl border p-3 ${b.status === "accepted" ? "border-success/40 bg-success/5" : "border-border bg-card"}`}>
                   <div className="flex items-start gap-3">
                     <Avatar className="h-9 w-9 bg-gradient-gold-soft border border-primary/30">
+                      {b.doer?.avatar_url && <AvatarImage src={b.doer.avatar_url} alt={name} />}
                       <AvatarFallback className="bg-transparent text-xs font-semibold text-primary">
                         {initials || "?"}
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="truncate font-medium">{b.doer?.full_name ?? "Student"}</p>
+                        <p className="truncate font-medium">{name}</p>
                         <span className="font-semibold text-primary">₹{Number(b.amount).toFixed(0)}</span>
                       </div>
                       <p className="text-xs text-muted-foreground">
@@ -344,6 +383,25 @@ const TaskDetail = () => {
           </ul>
         )}
       </section>
+
+      <Dialog open={confirmComplete} onOpenChange={setConfirmComplete}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Mark this task as completed?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            You'll be asked to rate the {HUSTLER_LABEL.split(" ")[0]} next. This can't be undone.
+          </p>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setConfirmComplete(false)} className="h-11 flex-1 rounded-xl">
+              Cancel
+            </Button>
+            <Button onClick={doMarkComplete} className="h-11 flex-1 rounded-xl bg-gradient-gold text-primary-foreground">
+              Mark complete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

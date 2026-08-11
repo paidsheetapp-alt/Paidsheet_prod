@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Camera, Check, Briefcase, Hammer } from "lucide-react";
 import { toast } from "sonner";
-import { updateProfile } from "@/lib/authClient";
+import { updateProfile, fetchMe } from "@/lib/authClient";
+import { uploadAvatar, MAX_AVATAR_BYTES } from "@/lib/avatar";
 
 const YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "Postgraduate"];
 const BRANCHES = [
@@ -39,6 +40,16 @@ export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onCom
   const [bio, setBio] = useState("");
   const [role, setRole] = useState<Role | "">("");
   const [loading, setLoading] = useState(false);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const pickAvatar = (file: File) => {
+    if (!file.type.startsWith("image/")) { toast.error("Please pick an image file"); return; }
+    if (file.size > MAX_AVATAR_BYTES) { toast.error("Image too large — max 5 MB"); return; }
+    setAvatarFile(file);
+    setAvatarPreview((prev) => { if (prev) URL.revokeObjectURL(prev); return URL.createObjectURL(file); });
+  };
 
   const initials = fullName
     .split(" ")
@@ -65,6 +76,15 @@ export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onCom
         toast.error(result.error ?? "Failed to save profile");
         return;
       }
+      // Upload the chosen avatar now that the profile row exists. Best-effort:
+      // a failed avatar upload shouldn't block entering the app.
+      if (avatarFile) {
+        const me = await fetchMe().catch(() => null);
+        if (me?.id) {
+          const up = await uploadAvatar(avatarFile, me.id);
+          if (!up.ok) toast.error(up.error ?? "Couldn't upload photo");
+        }
+      }
       toast.success("Profile created!");
       onComplete();
     } finally {
@@ -84,15 +104,27 @@ export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onCom
         <div className="flex flex-col items-center gap-3">
           <div className="relative">
             <Avatar className="h-24 w-24 border-2 border-primary/30 bg-gradient-gold-soft">
+              {avatarPreview && <AvatarImage src={avatarPreview} alt="Your photo" />}
               <AvatarFallback className="bg-transparent font-display text-3xl font-bold text-gradient-gold">
                 {initials}
               </AvatarFallback>
             </Avatar>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) pickAvatar(f);
+                e.target.value = "";
+              }}
+            />
             <button
               type="button"
-              disabled
-              className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-gold text-primary-foreground opacity-50"
-              aria-label="Upload photo (coming soon)"
+              onClick={() => fileRef.current?.click()}
+              className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-gold text-primary-foreground shadow-gold"
+              aria-label="Upload photo"
             >
               <Camera className="h-4 w-4" />
             </button>

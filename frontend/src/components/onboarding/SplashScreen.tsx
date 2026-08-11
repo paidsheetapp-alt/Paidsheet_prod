@@ -5,9 +5,12 @@ export const SplashScreen = ({ onDone }: { onDone: () => void }) => {
   const [phase, setPhase] = useState<0 | 1 | 2>(0);
 
   useEffect(() => {
-    const t1 = setTimeout(() => setPhase(1), 400);
-    const t2 = setTimeout(() => setPhase(2), 1400);
-    const t3 = setTimeout(onDone, 2200);
+    // Keep the splash snappy: a short branded beat, not a forced multi-second
+    // wait. The auth/token check runs in parallel (see Index) so routing happens
+    // as soon as both this animation and that check are done.
+    const t1 = setTimeout(() => setPhase(1), 200);
+    const t2 = setTimeout(() => setPhase(2), 500);
+    const t3 = setTimeout(onDone, 800);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);

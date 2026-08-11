@@ -1,3 +1,5 @@
+@import "./assets/fonts/fonts.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -62,9 +64,20 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
-    background: var(--gradient-bg);
-    background-attachment: fixed;
     font-feature-settings: "ss01", "cv11";
+    overscroll-behavior-y: contain;
+  }
+  /* Gradient backdrop as a fixed, isolated compositor layer instead of
+     `background-attachment: fixed` on <body> — the latter forces a full-screen
+     background repaint on every scroll frame in Android WebView (major jank).
+     A fixed ::before paints once and is composited, so scrolling stays smooth. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--gradient-bg);
+    pointer-events: none;
   }
 }
 
@@ -88,6 +101,16 @@
     background: hsl(230 22% 10% / 0.7);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
+  }
+  /* Skip layout/paint for offscreen list rows — cheap near-virtualization on
+     Chromium/WebView. The intrinsic-size hint keeps the scrollbar stable. */
+  .cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: 0 112px;
+  }
+  .cv-chat {
+    content-visibility: auto;
+    contain-intrinsic-size: 0 60px;
   }
 }
 

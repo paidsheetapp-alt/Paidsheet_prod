@@ -78,8 +78,16 @@ WITH CHECK (
   AND (storage.foldername(name))[1] = auth.uid()::text
 );
 
--- 4) Realtime: require authentication to subscribe to channels
-ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+-- 4) Realtime: require authentication to subscribe to channels.
+-- realtime.messages is Supabase-managed. On hosted projects RLS is already
+-- enabled there and the migration role can't run ALTER TABLE on it (ownership),
+-- so attempt-and-skip that one statement; policy creation below is supported.
+DO $$
+BEGIN
+  ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+EXCEPTION WHEN insufficient_privilege THEN
+  RAISE NOTICE 'realtime.messages RLS already managed by platform — skipping ENABLE';
+END $$;
 
 DROP POLICY IF EXISTS "Authenticated can subscribe to realtime" ON realtime.messages;
 CREATE POLICY "Authenticated can subscribe to realtime"

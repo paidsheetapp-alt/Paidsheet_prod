@@ -48,6 +48,9 @@ Deno.serve(async (req) => {
     });
 
     // 2. Fetch FCM tokens for the asker
+
+
+
     const { data: devices } = await supabase
       .from('user_devices')
       .select('fcm_token')

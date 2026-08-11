@@ -5,24 +5,24 @@
     "appId": "com.paidsheet.app"
   },
   "repo": {
-    "live": "https://github.com/lavishtodoornottodo/PaidSheet.git",
-    "abandoned": "https://github.com/lavenhub/PaidSheet.git"
+    "live": "https://github.com/paidsheetapp-alt/PaidSheet.git",
+    "abandoned": "https://github.com/lavishtodoornottodo/PaidSheet.git"
   },
   "vercel": {
     "projectName": "paidsheet",
-    "projectId": "prj_CnTqsDEg5TH2apg77lI90eKbhhyT",
-    "orgId": "team_dGmLBqNDs9UWTuIN9Iv2Qeu0",
-    "apiUrl": "https://paidsheet.vercel.app",
+    "projectId": "prj_vqncRiZo3zgyP219gA9VCxwojbjx",
+    "orgId": "team_GLoxo5rzDM4vtZCehV1k9hUd",
+    "apiUrl": "https://paidsheet-sage.vercel.app",
     "deployDir": "backend",
-    "abandonedProject": "paid-sheet"
+    "abandonedProject": "paidsheet (org lavish6)"
   },
   "supabase": {
-    "projectRef": "fejexfahfricnzefcljv",
-    "url": "https://fejexfahfricnzefcljv.supabase.co"
+    "projectRef": "rlmkekeoxqdnulkqdaza",
+    "url": "https://rlmkekeoxqdnulkqdaza.supabase.co"
   },
   "frontend": {
     "viteRoot": "frontend",
     "envFile": "frontend/.env",
-    "expectedApiUrl": "https://paidsheet.vercel.app"
+    "expectedApiUrl": "https://paidsheet-sage.vercel.app"
   }
 }

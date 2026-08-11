@@ -27,15 +27,22 @@ export const AppLayout = () => {
       setLoading(false);
     }
 
-    fetchMe().then((user) => {
-      if (!mounted) return;
-      if (!user) { navigate("/", { replace: true }); return; }
-      if (!user.full_name || !user.year || !user.branch || !user.role) {
-        navigate("/", { replace: true }); return;
-      }
-      setRole((user.role === "doer" ? "doer" : "asker") as Role);
-      setLoading(false);
-    });
+    fetchMe()
+      .then((user) => {
+        if (!mounted) return;
+        if (!user) { navigate("/", { replace: true }); return; }
+        if (!user.full_name || !user.year || !user.branch || !user.role) {
+          navigate("/", { replace: true }); return;
+        }
+        setRole((user.role === "doer" ? "doer" : "asker") as Role);
+        setLoading(false);
+      })
+      // Never hang on the loader if the verify call rejects: if we already have a
+      // cached role we stay in; otherwise send the user back to sign-in.
+      .catch(() => {
+        if (!mounted) return;
+        if (!getCachedUser()?.role) navigate("/", { replace: true });
+      });
 
     return () => { mounted = false; };
   }, [navigate]);
@@ -49,7 +56,9 @@ export const AppLayout = () => {
 
   if (loading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center text-muted-foreground">Loading…</div>
+      <div className="flex min-h-dvh items-center justify-center">
+        <span className="h-6 w-6 animate-spin rounded-full border-2 border-primary/30 border-t-primary" />
+      </div>
     );
   }
 
@@ -67,7 +76,7 @@ export const AppLayout = () => {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 flex flex-col border-b border-border/60 bg-background/80 backdrop-blur" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+      <header className="sticky top-0 z-30 flex flex-col border-b border-border/60 bg-background/95" style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}>
         <div className="flex items-center justify-between px-5 py-3">
           <Wordmark className="text-xl" />
           <div className="flex items-center gap-2">
@@ -86,7 +95,7 @@ export const AppLayout = () => {
         <Outlet context={{ role }} />
       </main>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border/60 bg-background/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+      <nav className="fixed bottom-0 left-0 right-0 z-40 border-t border-border/60 bg-background" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
         <div className="relative mx-auto max-w-md px-2 py-2">
           {isAsker ? (
             <div className="grid grid-cols-5 items-center w-full">

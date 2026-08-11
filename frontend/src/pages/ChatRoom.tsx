@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUser } from "@/lib/authClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { ArrowLeft, Check, CheckCheck, ImageIcon, Send } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ArrowLeft, Check, CheckCheck, ImageIcon, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { ModerationMenu } from "@/components/ModerationMenu";
+import { compressImage } from "@/lib/image";
+import { tapLight, notifyError } from "@/lib/haptics";
 
 type Msg = {
   id: string;
@@ -16,14 +18,82 @@ type Msg = {
   content: string | null;
   image_url: string | null;
   created_at: string;
+  pending?: boolean; // optimistic image still uploading (client-only)
 };
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+// Hoisted to module scope: defining these inside ChatRoom made React treat them
+// as new component types on every render, remounting every image/bubble each
+// time (a re-render storm on long chats). At module scope they're stable.
+const SignedImage = ({ path }: { path: string }) => {
+  const [url, setUrl] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    if (/^(https?:|data:|blob:)/.test(path)) { setUrl(path); return; }
+    supabase.storage.from("chat-images").createSignedUrl(path, 3600).then(({ data }) => {
+      if (!cancelled) setUrl(data?.signedUrl ?? null);
+    });
+    return () => { cancelled = true; };
+  }, [path]);
+  if (!url) return <div className="h-40 w-40 animate-pulse rounded-lg bg-muted" />;
+  // Blur-up reveal: hold a shimmering placeholder until the full image decodes,
+  // then crossfade it in — no jarring pop-in, no grey box.
+  return (
+    <div className="relative min-h-[8rem] min-w-[8rem] overflow-hidden rounded-lg">
+      {!loaded && <div className="absolute inset-0 animate-pulse bg-muted" />}
+      <img
+        src={url}
+        alt="shared"
+        loading="lazy"
+        onLoad={() => setLoaded(true)}
+        className={`max-h-72 rounded-lg object-cover transition-opacity duration-500 ${
+          loaded ? "opacity-100 blur-0" : "opacity-0 blur-md"
+        }`}
+      />
+    </div>
+  );
+};
+
+// Memoized so unchanged bubbles don't re-render when a new message arrives or
+// the typing indicator toggles. `cv-chat` skips paint/layout for offscreen rows.
+const MessageBubble = memo(({ m, mine, isLastMine, seen }: {
+  m: Msg; mine: boolean; isLastMine: boolean; seen: boolean;
+}) => (
+  <div className={`flex cv-chat ${mine ? "justify-end" : "justify-start"}`}>
+    <div className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm ${
+      mine
+        ? "bg-gradient-gold text-primary-foreground rounded-br-md"
+        : "bg-card border border-border rounded-bl-md"
+    }`}>
+      {m.image_url ? (
+        <div className="relative">
+          <SignedImage path={m.image_url} />
+          {m.pending && (
+            <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/40 backdrop-blur-[1px]">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="whitespace-pre-wrap break-words">{m.content}</p>
+      )}
+      <div className={`mt-0.5 flex items-center gap-1 justify-end text-[10px] ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
+        <span>{new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+        {mine && (seen ? <CheckCheck className="h-3 w-3" /> : isLastMine ? <Check className="h-3 w-3 opacity-80" /> : null)}
+      </div>
+    </div>
+  </div>
+));
+MessageBubble.displayName = "MessageBubble";
 
 const ChatRoom = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [me, setMe] = useState<string | null>(null);
   const [otherId, setOtherId] = useState<string | null>(null);
-  const [other, setOther] = useState<{ full_name: string | null } | null>(null);
+  const [other, setOther] = useState<{ full_name: string | null; avatar_url: string | null } | null>(null);
   const [task, setTask] = useState<{ title: string; base_amount: number } | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -37,6 +107,7 @@ const ChatRoom = () => {
   const lastTypingSentRef = useRef<number>(0);
   const fileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const meRef = useRef<string | null>(null);
 
   // Load conversation, messages, set up realtime (messages + conversation + presence + typing)
   useEffect(() => {
@@ -45,6 +116,7 @@ const ChatRoom = () => {
       const user = await currentUser();
       if (!user) return;
       setMe(user.id);
+      meRef.current = user.id;
       const { data: c } = await supabase.from("conversations").select("*").eq("id", id).maybeSingle();
       if (!c) { toast.error("Conversation not found"); navigate("/chats", { replace: true }); return; }
       const oId = c.asker_id === user.id ? c.doer_id : c.asker_id;
@@ -52,42 +124,19 @@ const ChatRoom = () => {
       const isAsker = c.asker_id === user.id;
       setOtherLastReadAt(isAsker ? (c as any).doer_last_read_at : (c as any).asker_last_read_at);
 
-      const [{ data: prof }, { data: t }] = await Promise.all([
-        supabase.from("profiles").select("full_name").eq("id", oId).maybeSingle(),
+      const [{ data: prof }, { data: t }, { data: m }] = await Promise.all([
+        supabase.from("profiles").select("full_name, avatar_url").eq("id", oId).maybeSingle(),
         supabase.from("tasks").select("title, base_amount").eq("id", c.task_id).maybeSingle(),
+        supabase.from("messages").select("*").eq("conversation_id", id).order("created_at", { ascending: true }),
       ]);
-      setOther(prof);
+      setOther(prof as any);
       setTask(t as any);
-      const { data: m } = await supabase
-        .from("messages")
-        .select("*")
-        .eq("conversation_id", id)
-        .order("created_at", { ascending: true });
       setMsgs((m ?? []) as Msg[]);
 
-      // Mark conversation as read immediately on open
+      // Mark conversation as read on open.
       supabase.rpc("mark_conversation_read", { _conv_id: id });
     };
     init();
-
-    // Realtime (below) delivers instantly when it's available; this 2s poll is a
-    // reliable fallback so messages never require a manual refresh. It only runs
-    // while a single chat is open, and skips the state update when nothing
-    // changed (avoids needless re-renders).
-    const pollInterval = setInterval(async () => {
-      if (!id) return;
-      const { data: m } = await supabase
-        .from("messages")
-        .select("*")
-        .eq("conversation_id", id)
-        .order("created_at", { ascending: true });
-      if (!m) return;
-      setMsgs((prev) => {
-        const last = m[m.length - 1] as Msg | undefined;
-        if (prev.length === m.length && prev[prev.length - 1]?.id === last?.id) return prev;
-        return m as Msg[];
-      });
-    }, 2000);
 
     const ch = supabase.channel(`chat-room-${id}`, {
       config: { presence: { key: "" }, broadcast: { self: false } },
@@ -100,8 +149,8 @@ const ChatRoom = () => {
       (payload) => {
         const m = payload.new as Msg;
         setMsgs((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]));
-        // If message is from the other user, mark conversation as read
-        if (me && m.sender_id !== me) {
+        // If the new message is from the other user, mark the conversation read.
+        if (meRef.current && m.sender_id !== meRef.current) {
           supabase.rpc("mark_conversation_read", { _conv_id: id });
         }
       },
@@ -112,15 +161,15 @@ const ChatRoom = () => {
       { event: "UPDATE", schema: "public", table: "conversations", filter: `id=eq.${id}` },
       (payload) => {
         const c: any = payload.new;
-        if (!me) return;
-        const isAsker = c.asker_id === me;
+        if (!meRef.current) return;
+        const isAsker = c.asker_id === meRef.current;
         setOtherLastReadAt(isAsker ? c.doer_last_read_at : c.asker_last_read_at);
       },
     );
 
     ch.on("broadcast", { event: "typing" }, (payload) => {
       const fromId = (payload.payload as any)?.userId;
-      if (fromId && fromId !== me && fromId === otherIdRef.current) {
+      if (fromId && fromId !== meRef.current && fromId === otherIdRef.current) {
         setOtherTyping(true);
         if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
         typingTimerRef.current = setTimeout(() => setOtherTyping(false), 2500);
@@ -137,12 +186,11 @@ const ChatRoom = () => {
 
     ch.subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
-        if (me) await ch.track({ userId: me, at: Date.now() });
+        if (meRef.current) await ch.track({ userId: meRef.current, at: Date.now() });
       }
     });
 
     return () => {
-      clearInterval(pollInterval);
       if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
       supabase.removeChannel(ch);
       channelRef.current = null;
@@ -157,15 +205,6 @@ const ChatRoom = () => {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
   }, [msgs, otherTyping]);
-
-  // Mark read again whenever we receive new messages from other
-  useEffect(() => {
-    if (!id || !me || msgs.length === 0) return;
-    const last = msgs[msgs.length - 1];
-    if (last.sender_id !== me) {
-      supabase.rpc("mark_conversation_read", { _conv_id: id });
-    }
-  }, [msgs, me, id]);
 
   const broadcastTyping = () => {
     if (!me || !channelRef.current) return;
@@ -188,26 +227,60 @@ const ChatRoom = () => {
       .single();
     setSending(false);
     if (error) { toast.error(error.message); setText(content); return; }
+    tapLight();
     // Optimistically show my own message immediately (realtime uses self:false).
     if (data) setMsgs((prev) => (prev.some((x) => x.id === (data as Msg).id) ? prev : [...prev, data as Msg]));
   };
 
   const uploadFile = async (file: File) => {
-    toast.error("File uploads coming soon - for now use text descriptions");
-  };
-
-  const SignedImage = ({ path }: { path: string }) => {
-    const [url, setUrl] = useState<string | null>(null);
-    useEffect(() => {
-      let cancelled = false;
-      if (/^(https?:|data:)/.test(path)) { setUrl(path); return; }
-      supabase.storage.from("chat-images").createSignedUrl(path, 3600).then(({ data }) => {
-        if (!cancelled) setUrl(data?.signedUrl ?? null);
-      });
-      return () => { cancelled = true; };
-    }, [path]);
-    if (!url) return <div className="h-40 w-40 animate-pulse rounded-lg bg-muted" />;
-    return <img src={url} alt="shared" className="max-h-72 rounded-lg object-cover" loading="lazy" />;
+    if (!id || !me || uploading) return;
+    if (!file.type.startsWith("image/")) { toast.error("Please pick an image file"); return; }
+    if (file.size > MAX_IMAGE_BYTES) { toast.error("Image too large — max 5 MB"); return; }
+    setUploading(true);
+    // Show the photo instantly with a spinner overlay (optimistic UI) so sending
+    // feels immediate even while it compresses + uploads in the background.
+    const tempId = `temp-${crypto.randomUUID()}`;
+    const localUrl = URL.createObjectURL(file);
+    setMsgs((prev) => [...prev, {
+      id: tempId,
+      conversation_id: id,
+      sender_id: me,
+      content: null,
+      image_url: localUrl,
+      created_at: new Date().toISOString(),
+      pending: true,
+    }]);
+    try {
+      // Downscale before upload so sending a phone photo is fast.
+      const img = await compressImage(file, { maxDim: 1280, quality: 0.8 });
+      // Path convention required by storage RLS: {userId}/{conversationId}/{file}
+      // — folder[1] must equal auth.uid() (INSERT/DELETE), folder[2] is the
+      // conversation id used to authorize reads by participants.
+      const ext = (img.name.split(".").pop() || "jpg").toLowerCase();
+      const path = `${me}/${id}/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from("chat-images")
+        .upload(path, img, { contentType: img.type, upsert: false });
+      if (upErr) throw upErr;
+      const { data, error } = await supabase
+        .from("messages")
+        .insert({ conversation_id: id, sender_id: me, image_url: path })
+        .select()
+        .single();
+      if (error) throw error;
+      // Swap the optimistic bubble for the real, persisted message.
+      setMsgs((prev) => prev.map((x) => (x.id === tempId ? (data as Msg) : x)));
+      URL.revokeObjectURL(localUrl);
+      tapLight();
+    } catch (err) {
+      // Roll back the optimistic bubble on any failure.
+      setMsgs((prev) => prev.filter((x) => x.id !== tempId));
+      URL.revokeObjectURL(localUrl);
+      notifyError();
+      toast.error(err instanceof Error ? err.message : "Couldn't send image");
+    } finally {
+      setUploading(false);
+    }
   };
 
   const initials = (other?.full_name ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("");
@@ -218,26 +291,23 @@ const ChatRoom = () => {
   const lastMineReadByOther =
     !!lastMine && !!otherLastReadAt && new Date(otherLastReadAt) >= new Date(lastMine.created_at);
 
-  const presenceLabel = otherTyping
-    ? "typing…"
-    : otherOnline
-      ? "online"
-      : null;
+  const presenceLabel = otherTyping ? "typing…" : otherOnline ? "online" : null;
 
   return (
     <div className="fixed inset-0 flex flex-col bg-background">
-      <header className="flex items-center gap-3 border-b border-border/60 bg-background/90 px-4 py-3 backdrop-blur" style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}>
-        <button onClick={() => navigate(-1)} className="rounded-full p-2 hover:bg-muted">
+      <header className="flex items-center gap-3 border-b border-border/60 bg-background px-4 py-3" style={{ paddingTop: 'calc(0.75rem + env(safe-area-inset-top, 0px))' }}>
+        <button onClick={() => navigate(-1)} aria-label="Go back" className="rounded-full p-2 hover:bg-muted">
           <ArrowLeft className="h-5 w-5" />
         </button>
         <div className="relative">
           <Avatar className="h-9 w-9 border border-primary/20 bg-gradient-gold-soft">
+            {other?.avatar_url && <AvatarImage src={other.avatar_url} alt={other?.full_name ?? "Student"} />}
             <AvatarFallback className="bg-transparent text-xs font-semibold text-primary">{initials || "?"}</AvatarFallback>
           </Avatar>
           {otherOnline && (
             <span
               aria-label="Online"
-              className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-background bg-emerald-500"
+              className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-background bg-success"
             />
           )}
         </div>
@@ -245,7 +315,7 @@ const ChatRoom = () => {
           <p className="truncate font-semibold leading-tight">{other?.full_name ?? "Student"}</p>
           <p className="truncate text-xs text-muted-foreground">
             {presenceLabel ? (
-              <span className={otherTyping ? "text-primary" : "text-emerald-500"}>{presenceLabel}</span>
+              <span className={otherTyping ? "text-primary" : "text-success"}>{presenceLabel}</span>
             ) : (
               task?.title
             )}
@@ -267,31 +337,14 @@ const ChatRoom = () => {
           msgs.map((m) => {
             const mine = m.sender_id === me;
             const isLastMine = mine && lastMine?.id === m.id;
-            const seen = isLastMine && lastMineReadByOther;
             return (
-              <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm ${
-                  mine
-                    ? "bg-gradient-gold text-primary-foreground rounded-br-md"
-                    : "bg-card border border-border rounded-bl-md"
-                }`}>
-                  {m.image_url ? (
-                    <SignedImage path={m.image_url} />
-                  ) : (
-                    <p className="whitespace-pre-wrap break-words">{m.content}</p>
-                  )}
-                  <div className={`mt-0.5 flex items-center gap-1 justify-end text-[10px] ${mine ? "text-primary-foreground/70" : "text-muted-foreground"}`}>
-                    <span>{new Date(m.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-                    {mine && (
-                      seen ? (
-                        <CheckCheck className="h-3 w-3" />
-                      ) : isLastMine ? (
-                        <Check className="h-3 w-3 opacity-80" />
-                      ) : null
-                    )}
-                  </div>
-                </div>
-              </div>
+              <MessageBubble
+                key={m.id}
+                m={m}
+                mine={mine}
+                isLastMine={isLastMine}
+                seen={isLastMine && lastMineReadByOther}
+              />
             );
           })
         )}
@@ -309,7 +362,7 @@ const ChatRoom = () => {
         )}
       </div>
 
-      <form onSubmit={send} className="flex items-center gap-2 border-t border-border/60 bg-background/95 px-3 py-2 backdrop-blur" style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' }}>
+      <form onSubmit={send} className="flex items-center gap-2 border-t border-border/60 bg-background px-3 py-2" style={{ paddingBottom: 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' }}>
         <input
           ref={fileRef}
           type="file"

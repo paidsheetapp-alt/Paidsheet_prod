@@ -5,4 +5,4 @@
 export const PRIVACY_POLICY_URL = "https://paidsheet.vercel.app/privacy.html";
 
 // Receives support questions and abuse reports (required by both app stores).
-export const SUPPORT_EMAIL = "laviship12345@gmail.com";
+export const SUPPORT_EMAIL = "paidsheetapp@gmail.com";

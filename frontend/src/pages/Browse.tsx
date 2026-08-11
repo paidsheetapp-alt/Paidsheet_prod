@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { currentUser } from "@/lib/authClient";
 import { getBlockedIds } from "@/lib/moderation";
@@ -7,6 +8,8 @@ import { Coins, Search, Sparkles } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { CATEGORIES, getCategory, type CategoryId } from "@/lib/categories";
+import { CardListSkeleton, LoadError } from "@/components/ui/query-state";
+import { PullToRefresh } from "@/components/PullToRefresh";
 
 type Task = {
   id: string;
@@ -20,74 +23,75 @@ type Task = {
   asker?: { full_name: string | null; branch: string | null };
 };
 
+// Loads open tasks for the current user, filtering out their own tasks, tasks
+// they've already bid on, and blocked users. Runs the independent reads in
+// parallel to avoid a serial waterfall.
+async function fetchBrowse(): Promise<{ tasks: Task[]; me: string | null }> {
+  const user = await currentUser();
+  const me = user?.id ?? null;
+  const { data, error } = await supabase
+    .from("tasks")
+    .select("id,title,description,base_amount,status,category,created_at,asker_id")
+    .eq("status", "open")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+
+  let list = (data ?? []).filter((t) => t.asker_id !== me) as Task[];
+  if (user) {
+    const [{ data: myBids }, blockedIds] = await Promise.all([
+      supabase.from("bids").select("task_id").eq("doer_id", user.id),
+      getBlockedIds(),
+    ]);
+    const bidIds = new Set((myBids ?? []).map((b) => b.task_id));
+    list = list.filter((t) => !bidIds.has(t.id) && !blockedIds.has(t.asker_id));
+  }
+  const ids = Array.from(new Set(list.map((t) => t.asker_id)));
+  if (ids.length) {
+    const { data: profs } = await supabase
+      .from("profiles")
+      .select("id, full_name, branch")
+      .in("id", ids);
+    const map = new Map(profs?.map((p) => [p.id, p]));
+    list.forEach((t) => (t.asker = map.get(t.asker_id) as any));
+  }
+  return { tasks: list, me };
+}
+
 const Browse = () => {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ["browse"],
+    queryFn: fetchBrowse,
+  });
+  const tasks = data?.tasks ?? [];
+  const me = data?.me ?? null;
+
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<CategoryId | "all">("all");
   const [freshIds, setFreshIds] = useState<Set<string>>(new Set());
-  const meRef = useRef<string | null>(null);
   const mountedAt = useRef<number>(Date.now());
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Realtime: when a task is inserted/changed, refresh the cached list (debounced
+  // so a burst of events triggers a single refetch) and surface a toast + "New"
+  // badge for freshly posted tasks.
   useEffect(() => {
-    const load = async () => {
-      const user = await currentUser();
-      meRef.current = user?.id ?? null;
-      const { data } = await supabase
-        .from("tasks")
-        .select("id,title,description,base_amount,status,category,created_at,asker_id")
-        .eq("status", "open")
-        .order("created_at", { ascending: false });
-      let list = (data ?? []).filter((t) => t.asker_id !== user?.id) as Task[];
-      if (user) {
-        const [{ data: myBids }, blockedIds] = await Promise.all([
-          supabase.from("bids").select("task_id").eq("doer_id", user.id),
-          getBlockedIds(),
-        ]);
-        const bidIds = new Set((myBids ?? []).map((b) => b.task_id));
-        list = list.filter((t) => !bidIds.has(t.id) && !blockedIds.has(t.asker_id));
-      }
-      const ids = Array.from(new Set(list.map((t) => t.asker_id)));
-      if (ids.length) {
-        const { data: profs } = await supabase
-          .from("profiles")
-          .select("id, full_name, branch")
-          .in("id", ids);
-        const map = new Map(profs?.map((p) => [p.id, p]));
-        list.forEach((t) => (t.asker = map.get(t.asker_id) as any));
-      }
-      setTasks(list);
-      setLoading(false);
+    const invalidate = () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = setTimeout(
+        () => queryClient.invalidateQueries({ queryKey: ["browse"] }),
+        400,
+      );
     };
-    load();
 
     const handleInsert = async (payload: any) => {
       const t = payload.new as Task;
-      if (!t || t.status !== "open") return;
-      if (t.asker_id === meRef.current) return;
-
-      // Fetch asker profile for the new card
-      const { data: prof } = await supabase
-        .from("profiles")
-        .select("id, full_name, branch")
-        .eq("id", t.asker_id)
-        .maybeSingle();
-      t.asker = prof ?? undefined;
-
-      let inserted = false;
-      setTasks((prev) => {
-        if (prev.some((x) => x.id === t.id)) return prev;
-        inserted = true;
-        return [t, ...prev];
-      });
-      if (!inserted) return;
-
-      setFreshIds((prev) => {
-        const next = new Set(prev);
-        next.add(t.id);
-        return next;
-      });
+      if (!t || t.status !== "open" || t.asker_id === me) return;
+      invalidate();
+      setFreshIds((prev) => new Set(prev).add(t.id));
       if (new Date(t.created_at).getTime() >= mountedAt.current - 2000) {
+        const { data: prof } = await supabase
+          .from("profiles").select("full_name").eq("id", t.asker_id).maybeSingle();
         toast(`🆕 New task: ${t.title}`, {
           description: `by ${prof?.full_name ?? "a DTU student"} · ₹${Number(t.base_amount).toFixed(0)}+`,
         });
@@ -101,44 +105,44 @@ const Browse = () => {
       }, 8000);
     };
 
-    const handleChange = (payload: any) => {
-      const t = payload.new as Task;
-      if (!t) return;
-      if (t.status && t.status !== "open") {
-        setTasks((prev) => prev.filter((x) => x.id !== t.id));
-        return;
-      }
-      setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, ...t, asker: x.asker } : x)));
-    };
-
     const ch = supabase
       .channel("tasks-browse-feed")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "tasks" }, handleInsert)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "tasks" }, handleChange)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "tasks" }, invalidate)
       .subscribe();
 
-    return () => { supabase.removeChannel(ch); };
-  }, []);
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      supabase.removeChannel(ch);
+    };
+  }, [me, queryClient]);
 
-  const filtered = tasks.filter((t) => {
-    if (cat !== "all" && (t.category ?? "other") !== cat) return false;
+  const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    if (!needle) return true;
-    return (
-      t.title.toLowerCase().includes(needle) ||
-      t.description?.toLowerCase().includes(needle) ||
-      t.asker?.full_name?.toLowerCase().includes(needle) ||
-      getCategory(t.category).label.toLowerCase().includes(needle)
-    );
-  });
+    return tasks.filter((t) => {
+      if (cat !== "all" && (t.category ?? "other") !== cat) return false;
+      if (!needle) return true;
+      return (
+        t.title.toLowerCase().includes(needle) ||
+        t.description?.toLowerCase().includes(needle) ||
+        t.asker?.full_name?.toLowerCase().includes(needle) ||
+        getCategory(t.category).label.toLowerCase().includes(needle)
+      );
+    });
+  }, [tasks, q, cat]);
 
-  const counts = tasks.reduce<Record<string, number>>((acc, t) => {
-    const k = (t.category ?? "other");
-    acc[k] = (acc[k] ?? 0) + 1;
-    return acc;
-  }, {});
+  const counts = useMemo(
+    () =>
+      tasks.reduce<Record<string, number>>((acc, t) => {
+        const k = t.category ?? "other";
+        acc[k] = (acc[k] ?? 0) + 1;
+        return acc;
+      }, {}),
+    [tasks],
+  );
 
   return (
+    <PullToRefresh onRefresh={() => refetch()}>
     <div className="px-5 pt-4 animate-fade-in">
       <div className="mb-1 flex items-center gap-2">
         <h1 className="font-display text-3xl font-bold tracking-tight">Browse tasks</h1>
@@ -194,8 +198,10 @@ const Browse = () => {
         </div>
       </div>
 
-      {loading ? (
-        <p className="text-center text-sm text-muted-foreground py-10">Loading…</p>
+      {isLoading ? (
+        <CardListSkeleton rows={5} />
+      ) : isError ? (
+        <LoadError onRetry={() => refetch()} message="Couldn't load tasks. Check your connection and try again." />
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">
           {q.trim() || cat !== "all"
@@ -207,7 +213,7 @@ const Browse = () => {
           {filtered.map((t) => {
             const isFresh = freshIds.has(t.id);
             return (
-              <li key={t.id} className={isFresh ? "animate-fade-in" : undefined}>
+              <li key={t.id} className={isFresh ? "cv-auto animate-fade-in" : "cv-auto"}>
                 <Link
                   to={`/task/${t.id}`}
                   className={`block rounded-2xl border bg-card p-4 transition hover:border-primary/40 hover:shadow-gold ${
@@ -245,6 +251,7 @@ const Browse = () => {
         </ul>
       )}
     </div>
+    </PullToRefresh>
   );
 };
 

@@ -1,0 +1,6 @@
+{
+  "//": "Supabase Edge Functions run on Deno, not Node. Let the Deno language server handle that folder so the TypeScript server stops flagging `Deno`, remote https:// imports, and npm: imports as errors. The rest of the repo (frontend/React) keeps using the normal TS server.",
+  "deno.enablePaths": ["./supabase/functions"],
+  "deno.lint": true,
+  "deno.unstable": false
+}
