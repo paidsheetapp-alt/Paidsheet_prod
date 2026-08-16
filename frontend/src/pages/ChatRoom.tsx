@@ -5,10 +5,12 @@ import { currentUser } from "@/lib/authClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { ArrowLeft, Check, CheckCheck, ImageIcon, Loader2, Send } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { ArrowLeft, Check, CheckCheck, ImageIcon, Loader2, QrCode, Send } from "lucide-react";
 import { toast } from "sonner";
 import { ModerationMenu } from "@/components/ModerationMenu";
 import { compressImage } from "@/lib/image";
+import { uploadPaymentQr } from "@/lib/qr";
 import { tapLight, notifyError } from "@/lib/haptics";
 
 type Msg = {
@@ -99,6 +101,9 @@ const ChatRoom = () => {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [myQr, setMyQr] = useState<string | null>(null);
+  const [qrConfirmOpen, setQrConfirmOpen] = useState(false);
+  const [qrSending, setQrSending] = useState(false);
   const [otherOnline, setOtherOnline] = useState(false);
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherLastReadAt, setOtherLastReadAt] = useState<string | null>(null);
@@ -106,6 +111,7 @@ const ChatRoom = () => {
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingSentRef = useRef<number>(0);
   const fileRef = useRef<HTMLInputElement>(null);
+  const qrFileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const meRef = useRef<string | null>(null);
 
@@ -117,6 +123,7 @@ const ChatRoom = () => {
       if (!user) return;
       setMe(user.id);
       meRef.current = user.id;
+      setMyQr(user.payment_qr_url ?? null);
       const { data: c } = await supabase.from("conversations").select("*").eq("id", id).maybeSingle();
       if (!c) { toast.error("Conversation not found"); navigate("/chats", { replace: true }); return; }
       const oId = c.asker_id === user.id ? c.doer_id : c.asker_id;
@@ -283,6 +290,48 @@ const ChatRoom = () => {
     }
   };
 
+  // Send an already-hosted image (e.g. the user's saved payment QR) as a message.
+  // The public URL is stored directly in image_url; SignedImage renders http(s)
+  // URLs as-is without needing a signed URL.
+  const sendImageUrl = async (url: string) => {
+    if (!id || !me) return;
+    const { data, error } = await supabase
+      .from("messages")
+      .insert({ conversation_id: id, sender_id: me, image_url: url })
+      .select()
+      .single();
+    if (error) { notifyError(); toast.error(error.message); return; }
+    tapLight();
+    if (data) setMsgs((prev) => (prev.some((x) => x.id === (data as Msg).id) ? prev : [...prev, data as Msg]));
+  };
+
+  // QR button: if a QR is already saved, confirm before sending it. Otherwise
+  // let the user pick one now — it's uploaded, saved to their profile, and sent.
+  const handleQrClick = () => {
+    if (qrSending) return;
+    if (myQr) { setQrConfirmOpen(true); return; }
+    qrFileRef.current?.click();
+  };
+
+  const confirmSendQr = async () => {
+    if (!myQr) return;
+    setQrConfirmOpen(false);
+    setQrSending(true);
+    await sendImageUrl(myQr);
+    setQrSending(false);
+  };
+
+  const uploadAndSendQr = async (file: File) => {
+    if (!me || qrSending) return;
+    setQrSending(true);
+    const res = await uploadPaymentQr(file, me);
+    if (!res.ok || !res.url) { setQrSending(false); notifyError(); toast.error(res.error ?? "Couldn't upload QR"); return; }
+    setMyQr(res.url);
+    await sendImageUrl(res.url);
+    setQrSending(false);
+    toast.success("QR saved to your profile & sent");
+  };
+
   const initials = (other?.full_name ?? "?").split(" ").map((p) => p[0]).slice(0, 2).join("");
 
   // Find my last message that's been read by the other (for the single "Read" indicator)
@@ -383,6 +432,26 @@ const ChatRoom = () => {
         >
           <ImageIcon className="h-5 w-5 text-primary" />
         </button>
+        <input
+          ref={qrFileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) uploadAndSendQr(f);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          disabled={qrSending}
+          onClick={handleQrClick}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-card hover:bg-muted disabled:opacity-50"
+          aria-label="Send payment QR"
+        >
+          {qrSending ? <Loader2 className="h-5 w-5 animate-spin text-primary" /> : <QrCode className="h-5 w-5 text-primary" />}
+        </button>
         <Input
           value={text}
           onChange={(e) => { setText(e.target.value); broadcastTyping(); }}
@@ -398,6 +467,28 @@ const ChatRoom = () => {
           <Send className="h-5 w-5" />
         </Button>
       </form>
+
+      <Dialog open={qrConfirmOpen} onOpenChange={setQrConfirmOpen}>
+        <DialogContent className="max-w-sm rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Send your payment QR?</DialogTitle>
+          </DialogHeader>
+          {myQr && (
+            <img src={myQr} alt="Your payment QR" className="mx-auto h-40 w-40 rounded-xl object-cover" />
+          )}
+          <p className="text-sm text-muted-foreground">
+            This shares your saved Google Pay / UPI QR in this chat so they can pay you.
+          </p>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setQrConfirmOpen(false)} className="h-11 flex-1 rounded-xl">
+              No
+            </Button>
+            <Button onClick={confirmSendQr} disabled={qrSending} className="h-11 flex-1 rounded-xl bg-gradient-gold text-primary-foreground">
+              {qrSending ? "Sending…" : "Yes, send"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

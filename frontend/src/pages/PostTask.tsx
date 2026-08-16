@@ -114,7 +114,7 @@ const PostTask = () => {
         </div>
 
         <div className="space-y-2">
-          <label className="text-sm font-medium">Base amount (₹)</label>
+          <label className="text-sm font-medium">Bid amount (₹)</label>
           <div className="relative">
             <Coins className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
             <Input
@@ -128,7 +128,7 @@ const PostTask = () => {
               className="h-12 pl-9 rounded-xl border-input bg-input"
             />
           </div>
-          <p className="text-xs text-muted-foreground">Hustlers must bid this amount or higher.</p>
+          <p className="text-xs text-muted-foreground">Hustlers can bid this amount or higher.</p>
         </div>
       </div>
 

@@ -4,10 +4,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Camera, Check, Briefcase, Hammer } from "lucide-react";
+import { Camera, Check, Briefcase, Hammer, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { updateProfile, fetchMe } from "@/lib/authClient";
 import { uploadAvatar, MAX_AVATAR_BYTES } from "@/lib/avatar";
+import { uploadPaymentQr, MAX_QR_BYTES } from "@/lib/qr";
 
 const YEARS = ["1st Year", "2nd Year", "3rd Year", "4th Year", "Postgraduate"];
 const BRANCHES = [
@@ -42,13 +43,23 @@ export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onCom
   const [loading, setLoading] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  const [qrFile, setQrFile] = useState<File | null>(null);
+  const [qrPreview, setQrPreview] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const qrRef = useRef<HTMLInputElement>(null);
 
   const pickAvatar = (file: File) => {
     if (!file.type.startsWith("image/")) { toast.error("Please pick an image file"); return; }
     if (file.size > MAX_AVATAR_BYTES) { toast.error("Image too large — max 5 MB"); return; }
     setAvatarFile(file);
     setAvatarPreview((prev) => { if (prev) URL.revokeObjectURL(prev); return URL.createObjectURL(file); });
+  };
+
+  const pickQr = (file: File) => {
+    if (!file.type.startsWith("image/")) { toast.error("Please pick an image file"); return; }
+    if (file.size > MAX_QR_BYTES) { toast.error("Image too large — max 5 MB"); return; }
+    setQrFile(file);
+    setQrPreview((prev) => { if (prev) URL.revokeObjectURL(prev); return URL.createObjectURL(file); });
   };
 
   const initials = fullName
@@ -78,11 +89,17 @@ export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onCom
       }
       // Upload the chosen avatar now that the profile row exists. Best-effort:
       // a failed avatar upload shouldn't block entering the app.
-      if (avatarFile) {
+      if (avatarFile || qrFile) {
         const me = await fetchMe().catch(() => null);
         if (me?.id) {
-          const up = await uploadAvatar(avatarFile, me.id);
-          if (!up.ok) toast.error(up.error ?? "Couldn't upload photo");
+          if (avatarFile) {
+            const up = await uploadAvatar(avatarFile, me.id);
+            if (!up.ok) toast.error(up.error ?? "Couldn't upload photo");
+          }
+          if (qrFile) {
+            const upQr = await uploadPaymentQr(qrFile, me.id);
+            if (!upQr.ok) toast.error(upQr.error ?? "Couldn't upload QR code");
+          }
         }
       }
       toast.success("Profile created!");
@@ -211,6 +228,46 @@ export const ProfileSetupScreen = ({ email, onComplete }: { email: string; onCom
               maxLength={160}
             />
             <p className="text-right text-xs text-muted-foreground">{bio.length}/160</p>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-sm font-medium">
+              Payment QR <span className="text-muted-foreground">(optional)</span>
+            </label>
+            <p className="text-xs text-muted-foreground">
+              Add your Google Pay / UPI QR so peers can pay you after a task. You can change it anytime in Profile.
+            </p>
+            <input
+              ref={qrRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) pickQr(f);
+                e.target.value = "";
+              }}
+            />
+            {qrPreview ? (
+              <div className="flex items-center gap-3 rounded-xl border border-input bg-input p-3">
+                <img src={qrPreview} alt="Your QR code" className="h-16 w-16 rounded-lg object-cover" />
+                <button
+                  type="button"
+                  onClick={() => qrRef.current?.click()}
+                  className="text-sm font-medium text-primary hover:underline"
+                >
+                  Change QR
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => qrRef.current?.click()}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-input bg-input py-3 text-sm font-medium text-muted-foreground hover:border-primary/40 hover:text-primary"
+              >
+                <QrCode className="h-4 w-4" /> Upload QR code
+              </button>
+            )}
           </div>
         </div>
       </div>

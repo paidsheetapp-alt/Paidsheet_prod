@@ -11,10 +11,11 @@ import { RatingSummary } from "@/components/RatingSummary";
 import { currentUser } from "@/lib/authClient";
 import { listBlocked, unblockUser, deleteAccount } from "@/lib/moderation";
 import { PRIVACY_POLICY_URL, SUPPORT_EMAIL } from "@/lib/appLinks";
-import { Shield, Mail, Camera } from "lucide-react";
+import { Shield, Mail, Camera, QrCode } from "lucide-react";
 import { BACHELOR_LABEL, HUSTLER_LABEL } from "@/lib/roles";
 import { Skeleton } from "@/components/ui/skeleton";
 import { uploadAvatar } from "@/lib/avatar";
+import { uploadPaymentQr } from "@/lib/qr";
 
 type Profile = {
   id: string;
@@ -24,6 +25,7 @@ type Profile = {
   bio: string | null;
   role: string | null;
   avatar_url: string | null;
+  payment_qr_url: string | null;
 };
 
 const Profile = () => {
@@ -37,7 +39,9 @@ const Profile = () => {
   const [deleting, setDeleting] = useState(false);
   const [notifyNew, setNotifyNew] = useState(true);
   const [avatarUploading, setAvatarUploading] = useState(false);
+  const [qrUploading, setQrUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const qrRef = useRef<HTMLInputElement>(null);
 
   const changeAvatar = async (file: File) => {
     if (!profile || avatarUploading) return;
@@ -47,6 +51,16 @@ const Profile = () => {
     if (!res.ok) { toast.error(res.error ?? "Couldn't upload photo"); return; }
     setProfile((p) => (p ? { ...p, avatar_url: res.url ?? null } : p));
     toast.success("Photo updated");
+  };
+
+  const changeQr = async (file: File) => {
+    if (!profile || qrUploading) return;
+    setQrUploading(true);
+    const res = await uploadPaymentQr(file, profile.id);
+    setQrUploading(false);
+    if (!res.ok) { toast.error(res.error ?? "Couldn't upload QR code"); return; }
+    setProfile((p) => (p ? { ...p, payment_qr_url: res.url ?? null } : p));
+    toast.success("Payment QR updated");
   };
 
   useEffect(() => {
@@ -192,6 +206,46 @@ const Profile = () => {
         >
           {saving ? "Saving…" : "Save role"}
         </Button>
+      </div>
+
+      <div className="mt-6 space-y-2">
+        <label className="text-sm font-medium">Payment QR</label>
+        <p className="text-xs text-muted-foreground">
+          Your Google Pay / UPI QR — peers scan it to pay you after a task.
+        </p>
+        <input
+          ref={qrRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) changeQr(f);
+            e.target.value = "";
+          }}
+        />
+        {profile.payment_qr_url ? (
+          <div className="flex items-center gap-3 rounded-xl border border-border bg-card p-3">
+            <img src={profile.payment_qr_url} alt="Your payment QR" className="h-20 w-20 rounded-lg object-cover" />
+            <button
+              type="button"
+              disabled={qrUploading}
+              onClick={() => qrRef.current?.click()}
+              className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
+            >
+              {qrUploading ? "Uploading…" : "Change QR"}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={qrUploading}
+            onClick={() => qrRef.current?.click()}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-input bg-input py-3 text-sm font-medium text-muted-foreground hover:border-primary/40 hover:text-primary disabled:opacity-50"
+          >
+            <QrCode className="h-4 w-4" /> {qrUploading ? "Uploading…" : "Upload QR code"}
+          </button>
+        )}
       </div>
 
       <div className="mt-6 flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3">

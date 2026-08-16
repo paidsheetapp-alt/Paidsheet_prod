@@ -16,7 +16,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("id, email, full_name, year, branch, bio, role, avatar_url")
+    .select("id, email, full_name, year, branch, bio, role, avatar_url, payment_qr_url")
     .eq("id", auth.userId)
     .maybeSingle();
 

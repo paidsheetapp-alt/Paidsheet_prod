@@ -15,6 +15,7 @@ export type AuthUser = {
   bio: string | null;
   role: string | null;
   avatar_url: string | null;
+  payment_qr_url: string | null;
 };
 
 // ── token helpers ──────────────────────────────────────────────

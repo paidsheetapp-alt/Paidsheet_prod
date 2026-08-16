@@ -42,12 +42,15 @@ type Bid = {
   doer?: { full_name: string | null; branch: string | null; year: string | null; avatar_url: string | null };
 };
 
+type DoerRating = { avg: number; count: number };
+
 type TaskDetailData = {
   me: string | null;
   task: Task | null;
   bids: Bid[];
   ratings: RatingRow[];
   counterpart: { id: string; full_name: string | null } | null;
+  doerRatings: Record<string, DoerRating>;
 };
 
 async function fetchTaskDetail(id: string): Promise<TaskDetailData> {
@@ -55,21 +58,37 @@ async function fetchTaskDetail(id: string): Promise<TaskDetailData> {
   const me = user?.id ?? null;
   const { data: t, error } = await supabase.from("tasks").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
-  if (!t) return { me, task: null, bids: [], ratings: [], counterpart: null };
+  if (!t) return { me, task: null, bids: [], ratings: [], counterpart: null, doerRatings: {} };
 
   const [{ data: bs }, { data: rts }] = await Promise.all([
     supabase.from("bids").select("*").eq("task_id", id).order("created_at", { ascending: false }),
     (supabase as any).from("ratings").select("rater_id, ratee_id, stars").eq("task_id", id),
   ]);
   const list = (bs ?? []) as Bid[];
+  const doerRatings: Record<string, DoerRating> = {};
   if (list.length) {
     const ids = Array.from(new Set(list.map((b) => b.doer_id)));
-    const { data: profs } = await supabase
-      .from("profiles")
-      .select("id, full_name, branch, year, avatar_url")
-      .in("id", ids);
+    const [{ data: profs }, { data: allRatings }] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, full_name, branch, year, avatar_url")
+        .in("id", ids),
+      // Every rating each bidder has ever received — so the asker sees a
+      // trustworthy average (mean of all ratings to date), not a per-task view.
+      (supabase as any).from("ratings").select("ratee_id, stars").in("ratee_id", ids),
+    ]);
     const map = new Map(profs?.map((p) => [p.id, p]));
     list.forEach((b) => (b.doer = map.get(b.doer_id) as any));
+
+    const acc: Record<string, { sum: number; count: number }> = {};
+    ((allRatings ?? []) as { ratee_id: string; stars: number }[]).forEach((r) => {
+      const a = (acc[r.ratee_id] ??= { sum: 0, count: 0 });
+      a.sum += r.stars;
+      a.count += 1;
+    });
+    Object.entries(acc).forEach(([uid, a]) => {
+      doerRatings[uid] = { avg: a.sum / a.count, count: a.count };
+    });
   }
 
   let counterpart: TaskDetailData["counterpart"] = null;
@@ -79,7 +98,7 @@ async function fetchTaskDetail(id: string): Promise<TaskDetailData> {
     const { data: cp } = await supabase.from("profiles").select("id, full_name").eq("id", otherId).maybeSingle();
     counterpart = cp as any;
   }
-  return { me, task: t as Task, bids: list, ratings: (rts ?? []) as RatingRow[], counterpart };
+  return { me, task: t as Task, bids: list, ratings: (rts ?? []) as RatingRow[], counterpart, doerRatings };
 }
 
 const TaskDetail = () => {
@@ -97,6 +116,7 @@ const TaskDetail = () => {
   const bids = data?.bids ?? [];
   const ratings = data?.ratings ?? [];
   const counterpart = data?.counterpart ?? null;
+  const doerRatings = data?.doerRatings ?? {};
 
   const [bidAmount, setBidAmount] = useState("");
   const [bidMsg, setBidMsg] = useState("");
@@ -288,7 +308,7 @@ const TaskDetail = () => {
             type="number"
             min={Number(task.base_amount)}
             step={1}
-            placeholder={`Min ₹${Number(task.base_amount).toFixed(0)}`}
+            placeholder={`Bid ₹${Number(task.base_amount).toFixed(0)} or more`}
             value={bidAmount}
             onChange={(e) => setBidAmount(e.target.value)}
             className="h-11 rounded-xl border-input bg-input"
@@ -337,6 +357,7 @@ const TaskDetail = () => {
             {bids.map((b) => {
               const name = b.doer?.full_name ?? "Student";
               const initials = name.split(" ").map((p) => p[0]).slice(0, 2).join("");
+              const rating = doerRatings[b.doer_id];
               return (
                 <li key={b.id} className={`rounded-2xl border p-3 ${b.status === "accepted" ? "border-success/40 bg-success/5" : "border-border bg-card"}`}>
                   <div className="flex items-start gap-3">
@@ -350,6 +371,13 @@ const TaskDetail = () => {
                       <div className="flex items-center justify-between gap-2">
                         <p className="truncate font-medium">{name}</p>
                         <span className="font-semibold text-primary">₹{Number(b.amount).toFixed(0)}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-gradient-gold-soft px-2 py-0.5 text-xs font-semibold text-primary">
+                          <Star className={`h-3 w-3 ${rating ? "fill-primary" : ""}`} />
+                          {rating ? rating.avg.toFixed(1) : "New"}
+                          {rating && <span className="font-normal text-muted-foreground">({rating.count})</span>}
+                        </span>
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {b.doer?.year ?? ""}{b.doer?.year && b.doer?.branch ? " · " : ""}{b.doer?.branch ?? ""}
