@@ -1,0 +1,25 @@
+{
+	"appId": "com.paidsheet.app",
+	"appName": "PaidSheet",
+	"webDir": "dist",
+	"plugins": {
+		"PushNotifications": {
+			"presentationOptions": [
+				"badge",
+				"sound"
+			]
+		},
+		"SplashScreen": {
+			"launchAutoHide": false,
+			"backgroundColor": "#0E1018",
+			"showSpinner": false,
+			"androidScaleType": "CENTER_CROP"
+		}
+	},
+	"packageClassList": [
+		"AppPlugin",
+		"HapticsPlugin",
+		"PushNotificationsPlugin",
+		"SplashScreenPlugin"
+	]
+}

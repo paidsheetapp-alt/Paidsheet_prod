@@ -1,0 +1,16 @@
+# Capacitor / Xcode build artifacts (regenerated on the Mac)
+App/build
+DerivedData
+xcuserdata
+*.xcuserstate
+
+# CocoaPods (unused — this project uses Swift Package Manager — kept for safety)
+App/Pods
+App/Podfile.lock
+
+# Swift Package Manager
+.swiftpm
+App/CapApp-SPM/.build
+
+# Capacitor copies the web build here on `cap sync`; it is generated, not source
+App/App/public

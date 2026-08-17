@@ -6,7 +6,13 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   plugins: {
     PushNotifications: {
-      presentationOptions: ['badge', 'sound', 'alert'],
+      // iOS-only setting: which parts of a push the OS presents while the app is
+      // in the FOREGROUND. We intentionally omit 'alert' so iOS does not show its
+      // own banner in the foreground — PushBridge.tsx surfaces an in-app toast
+      // instead, matching Android (where the OS also suppresses the banner while
+      // the app is open). Background/killed pushes still show the full system
+      // notification on both platforms.
+      presentationOptions: ['badge', 'sound'],
     },
     SplashScreen: {
       // We hide the native splash from JS the moment React is ready, so there's
