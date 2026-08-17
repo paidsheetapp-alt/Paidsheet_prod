@@ -4,7 +4,7 @@ import { Wordmark } from "@/components/Brand";
 import { Home, ListTodo, MessageCircle, Plus, User, LogOut, Briefcase } from "lucide-react";
 import { toast } from "sonner";
 import { NotificationBell } from "@/components/NotificationBell";
-import { getToken, fetchMe, signOut as authSignOut, getCachedUser } from "@/lib/authClient";
+import { getToken, fetchMe, signOut as authSignOut, getCachedUser, onUserChange } from "@/lib/authClient";
 import { initPushNotifications, unregisterPushToken } from "@/lib/pushNotifications";
 
 type Role = "asker" | "doer";
@@ -46,6 +46,14 @@ export const AppLayout = () => {
 
     return () => { mounted = false; };
   }, [navigate]);
+
+  // React instantly to role/profile changes made elsewhere (e.g. the Profile
+  // screen's role switch) without a remount or network fetch.
+  useEffect(() => {
+    return onUserChange((u) => {
+      if (u.role) setRole((u.role === "doer" ? "doer" : "asker") as Role);
+    });
+  }, []);
 
   // Initialize push notifications only after login is confirmed
   useEffect(() => {

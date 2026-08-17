@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { LogOut, Trash2, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { RatingSummary } from "@/components/RatingSummary";
-import { currentUser } from "@/lib/authClient";
+import { currentUser, updateCachedUser } from "@/lib/authClient";
 import { listBlocked, unblockUser, deleteAccount } from "@/lib/moderation";
 import { PRIVACY_POLICY_URL, SUPPORT_EMAIL } from "@/lib/appLinks";
 import { Shield, Mail, Camera, QrCode } from "lucide-react";
@@ -109,11 +109,23 @@ const Profile = () => {
   };
 
   const saveRole = async () => {
-    if (!profile) return;
+    if (!profile || role === profile.role) return;
+    const prevRole = profile.role;
+    // Optimistic: flip the UI (bottom nav, FAB, etc.) the same tick by updating
+    // local state + the broadcast cache. The DB write happens in the background;
+    // we revert if it fails.
+    setProfile({ ...profile, role });
+    updateCachedUser({ role });
     setSaving(true);
     const { error } = await supabase.from("profiles").update({ role }).eq("id", profile.id);
     setSaving(false);
-    if (error) { toast.error(error.message); return; }
+    if (error) {
+      setProfile({ ...profile, role: prevRole });
+      setRole(prevRole ?? "");
+      updateCachedUser({ role: prevRole });
+      toast.error(error.message);
+      return;
+    }
     toast.success("Role updated");
   };
 

@@ -35,8 +35,35 @@ export const getCachedUser = (): AuthUser | null => {
   } catch { return null; }
 };
 
-const cacheUser = (u: AuthUser) =>
+// Emitted whenever the cached user changes (login verify, profile/role edit).
+// Components subscribe via onUserChange to react instantly — no remount or
+// network round-trip needed. This is what makes role switching feel immediate.
+const USER_EVENT = "ps:user";
+
+const cacheUser = (u: AuthUser) => {
   localStorage.setItem(USER_KEY, JSON.stringify(u));
+  window.dispatchEvent(new CustomEvent(USER_EVENT, { detail: u }));
+};
+
+/**
+ * Merge a partial patch into the cached user and broadcast it synchronously.
+ * Use for optimistic edits (e.g. role switch) so the UI updates the same tick,
+ * before any network write resolves.
+ */
+export const updateCachedUser = (patch: Partial<AuthUser>): AuthUser | null => {
+  const cur = getCachedUser();
+  if (!cur) return null;
+  const next = { ...cur, ...patch };
+  cacheUser(next);
+  return next;
+};
+
+/** Subscribe to cached-user changes. Returns an unsubscribe function. */
+export const onUserChange = (cb: (u: AuthUser) => void): (() => void) => {
+  const handler = (e: Event) => cb((e as CustomEvent<AuthUser>).detail);
+  window.addEventListener(USER_EVENT, handler);
+  return () => window.removeEventListener(USER_EVENT, handler);
+};
 
 // ── API calls ──────────────────────────────────────────────────
 export async function sendOtp(email: string): Promise<{ ok: boolean; error?: string }> {
