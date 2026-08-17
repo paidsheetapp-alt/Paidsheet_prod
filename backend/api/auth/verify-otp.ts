@@ -95,10 +95,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // under Row-Level Security as this user. Requires JWT_SECRET === the project's
   // Supabase JWT secret. Claims: sub -> auth.uid(); role -> `authenticated`
   // Postgres role; aud -> Supabase audience; userId -> our own /api/auth/* auth.
+  // Long-lived session: the app should stay signed in until the user explicitly
+  // signs out (no silent 30-day expiry that also cut off Supabase RLS access).
+  // 10 years is effectively "never" while still bounding the token. Note this
+  // same JWT authorizes Supabase under RLS, so its lifetime governs DB/realtime
+  // access too. There is no refresh-token flow; sign-out is the revocation path.
   const token = jwt.sign(
     { sub: userId, role: "authenticated", aud: "authenticated", email: normalised, userId },
     process.env.JWT_SECRET!,
-    { expiresIn: "30d" }
+    { expiresIn: "3650d" }
   );
 
   return res.status(200).json({

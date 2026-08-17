@@ -4,19 +4,20 @@ import { getToken, fetchMe } from "@/lib/authClient";
 
 export const AuthGuard = ({ children }: { children: React.ReactNode }) => {
   const navigate = useNavigate();
-  const [ok, setOk] = useState(false);
+  // Having a token means "signed in". Trust it immediately so protected pages
+  // render without waiting on the network (and so a slow/flaky /me never flashes
+  // the login screen).
+  const [ok, setOk] = useState(() => !!getToken());
 
   useEffect(() => {
-    const token = getToken();
-    if (!token) { navigate("/", { replace: true }); return; }
-    fetchMe()
-      .then((user) => {
-        if (!user) navigate("/", { replace: true });
-        else setOk(true);
-      })
-      // On a network failure fetchMe already resolves null, but guard anyway so
-      // we never hang on the loader — send the user back to a recoverable state.
-      .catch(() => navigate("/", { replace: true }));
+    if (!getToken()) { navigate("/", { replace: true }); return; }
+    setOk(true);
+    // Refresh the profile in the background. fetchMe only clears the token on a
+    // genuine auth rejection (401/403); transient errors leave it intact. So the
+    // ONLY thing that logs the user out here is the token actually being gone.
+    fetchMe().finally(() => {
+      if (!getToken()) navigate("/", { replace: true });
+    });
   }, [navigate]);
 
   if (!ok) {

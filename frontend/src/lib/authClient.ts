@@ -116,11 +116,26 @@ export async function fetchMe(): Promise<AuthUser | null> {
     const r = await fetch(`${BASE}/api/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!r.ok) { clearToken(); return null; }
-    const data = await r.json();
-    cacheUser(data.user);
-    return data.user as AuthUser;
-  } catch { return null; }
+    if (r.ok) {
+      const data = await r.json();
+      cacheUser(data.user);
+      return data.user as AuthUser;
+    }
+    // ONLY a definitive auth rejection ends the session. The server returns 401
+    // (or 403) when the token is genuinely invalid/expired — that's the one case
+    // where we sign the user out. Everything else (500/502/503 cold-start or
+    // gateway errors, 429 rate-limits, etc.) is transient: keep the user signed
+    // in and fall back to their cached profile so a flaky request never logs
+    // them out. The session persists until they explicitly sign out.
+    if (r.status === 401 || r.status === 403) {
+      clearToken();
+      return null;
+    }
+    return getCachedUser();
+  } catch {
+    // Network error / offline — never log out over this; use the cached user.
+    return getCachedUser();
+  }
 }
 
 export async function updateProfile(params: {
