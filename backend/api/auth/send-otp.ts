@@ -26,6 +26,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!input) return;
   const { email: normalisedEmail } = input;
 
+  // Play Store reviewer account has no real inbox, so never send an email for it
+  // and never touch the rate-limit table. The fixed code is accepted in
+  // verify-otp. Returning ok lets the app advance to the code-entry screen.
+  const REVIEWER_EMAIL = (process.env.REVIEWER_EMAIL ?? "playstore.review@dtu.ac.in").toLowerCase();
+  if (normalisedEmail === REVIEWER_EMAIL) {
+    return res.status(200).json({ ok: true });
+  }
+
   const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false },
   });

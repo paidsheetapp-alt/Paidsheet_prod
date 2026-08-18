@@ -23,6 +23,44 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!input) return;
   const { email: normalised, code } = input;
 
+  // ── Play Store reviewer bypass ───────────────────────────────────────────
+  // Google's reviewers can't receive an emailed OTP, so a single fixed test
+  // account is accepted with a static code. Scoped strictly to REVIEWER_EMAIL;
+  // every other address falls through to the normal emailed-OTP path below.
+  // Defaults are safe to ship, but both can be overridden via env if needed.
+  const REVIEWER_EMAIL = (process.env.REVIEWER_EMAIL ?? "playstore.review@dtu.ac.in").toLowerCase();
+  const REVIEWER_CODE = process.env.REVIEWER_CODE ?? "000000";
+  if (normalised === REVIEWER_EMAIL && code === REVIEWER_CODE) {
+    // Ensure a fully-populated profile so the reviewer skips onboarding and
+    // lands straight in the app with full access.
+    const { data: existing } = await supabase
+      .from("profiles").select("id").eq("email", normalised).maybeSingle();
+    let reviewerId = existing?.id;
+    if (!reviewerId) {
+      reviewerId = crypto.randomUUID();
+      const { error: revErr } = await supabase.from("profiles").insert({
+        id: reviewerId,
+        email: normalised,
+        full_name: "Play Reviewer",
+        year: "1st Year",
+        branch: "Computer Science (COE)",
+        role: "both",
+      });
+      if (revErr) return fail(res, 500, "Failed to prepare reviewer account.", revErr);
+    }
+    const reviewerToken = jwt.sign(
+      { sub: reviewerId, role: "authenticated", aud: "authenticated", email: normalised, userId: reviewerId },
+      process.env.JWT_SECRET!,
+      { expiresIn: "3650d" }
+    );
+    return res.status(200).json({
+      ok: true,
+      token: reviewerToken,
+      isNewUser: false,
+      user: { id: reviewerId, email: normalised },
+    });
+  }
+
   // Fetch the latest unused, non-expired OTP for this email — WITHOUT filtering
   // by code, so a wrong guess still lands on a row we can penalise.
   const { data: otpRow, error: fetchError } = await supabase
