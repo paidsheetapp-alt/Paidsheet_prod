@@ -39,8 +39,9 @@ RESTART IDENTITY CASCADE;
 --    (Cascades into any auth-owned rows: identities, sessions, refresh tokens, etc.)
 DELETE FROM auth.users;
 
--- 3) Remove uploaded files so no old avatars / chat images linger.
-DELETE FROM storage.objects WHERE bucket_id IN ('avatars', 'chat-images');
+-- NOTE: Storage files (avatars, chat-images) CANNOT be deleted from SQL — Supabase
+-- blocks direct deletes on storage.objects (storage.protect_delete trigger). They
+-- are cleared separately via the Storage API. See scripts/reset-storage.mjs.
 
 COMMIT;
 
