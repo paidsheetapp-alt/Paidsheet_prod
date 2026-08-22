@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { ArrowLeft, Check, CheckCheck, ImageIcon, Loader2, QrCode, Send } from "lucide-react";
+import { ArrowLeft, Check, CheckCheck, ImageIcon, Loader2, Minus, Plus, QrCode, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { ModerationMenu } from "@/components/ModerationMenu";
 import { compressImage } from "@/lib/image";
@@ -25,10 +25,122 @@ type Msg = {
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 
+// Full-screen image lightbox with pinch / wheel / double-tap zoom and drag pan.
+// Rendered over the whole app when a chat image is tapped. Self-contained: all
+// gesture state lives in refs so pointer moves don't thrash React state.
+const MIN_SCALE = 1;
+const MAX_SCALE = 5;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+const ImageViewer = ({ url, onClose }: { url: string; onClose: () => void }) => {
+  const [scale, setScale] = useState(1);
+  const [tx, setTx] = useState(0);
+  const [ty, setTy] = useState(0);
+  // Active pointers (for pinch) and the last single-pointer position (for pan).
+  const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStart = useRef<{ dist: number; scale: number } | null>(null);
+  const panStart = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
+  const lastTap = useRef(0);
+
+  // Close on Android back / Esc without leaving the chat.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const reset = () => { setScale(1); setTx(0); setTy(0); };
+  const zoomBy = (factor: number) =>
+    setScale((s) => {
+      const next = clamp(s * factor, MIN_SCALE, MAX_SCALE);
+      if (next === 1) { setTx(0); setTy(0); }
+      return next;
+    });
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      pinchStart.current = { dist: Math.hypot(a.x - b.x, a.y - b.y), scale };
+      panStart.current = null;
+    } else if (pointers.current.size === 1) {
+      panStart.current = { x: e.clientX, y: e.clientY, tx, ty };
+    }
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2 && pinchStart.current) {
+      const [a, b] = [...pointers.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      setScale(clamp((dist / pinchStart.current.dist) * pinchStart.current.scale, MIN_SCALE, MAX_SCALE));
+    } else if (pointers.current.size === 1 && panStart.current && scale > 1) {
+      setTx(panStart.current.tx + (e.clientX - panStart.current.x));
+      setTy(panStart.current.ty + (e.clientY - panStart.current.y));
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinchStart.current = null;
+    if (pointers.current.size === 0) {
+      panStart.current = null;
+      if (scale <= 1) { setTx(0); setTy(0); }
+    }
+  };
+
+  const onDoubleToggle = () => {
+    const now = Date.now();
+    if (now - lastTap.current < 300) { scale > 1 ? reset() : setScale(2.5); }
+    lastTap.current = now;
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/95 touch-none select-none"
+      onClick={(e) => { if (e.target === e.currentTarget && scale <= 1) onClose(); }}
+    >
+      <div className="absolute right-3 z-10 flex gap-2" style={{ top: "calc(0.75rem + env(safe-area-inset-top, 0px))" }}>
+        <button onClick={() => zoomBy(1 / 1.5)} aria-label="Zoom out"
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur hover:bg-white/20">
+          <Minus className="h-5 w-5" />
+        </button>
+        <button onClick={() => zoomBy(1.5)} aria-label="Zoom in"
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur hover:bg-white/20">
+          <Plus className="h-5 w-5" />
+        </button>
+        <button onClick={onClose} aria-label="Close"
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur hover:bg-white/20">
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+      <img
+        src={url}
+        alt="shared"
+        draggable={false}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onClick={onDoubleToggle}
+        onWheel={(e) => zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15)}
+        style={{
+          transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
+          cursor: scale > 1 ? "grab" : "zoom-in",
+          transition: pointers.current.size ? "none" : "transform 0.15s ease-out",
+        }}
+        className="max-h-[90vh] max-w-[100vw] object-contain"
+      />
+    </div>
+  );
+};
+
 // Hoisted to module scope: defining these inside ChatRoom made React treat them
 // as new component types on every render, remounting every image/bubble each
 // time (a re-render storm on long chats). At module scope they're stable.
-const SignedImage = ({ path }: { path: string }) => {
+const SignedImage = ({ path, onOpen }: { path: string; onOpen?: (url: string) => void }) => {
   const [url, setUrl] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -50,9 +162,10 @@ const SignedImage = ({ path }: { path: string }) => {
         alt="shared"
         loading="lazy"
         onLoad={() => setLoaded(true)}
+        onClick={() => onOpen?.(url)}
         className={`max-h-72 rounded-lg object-cover transition-opacity duration-500 ${
-          loaded ? "opacity-100 blur-0" : "opacity-0 blur-md"
-        }`}
+          onOpen ? "cursor-zoom-in" : ""
+        } ${loaded ? "opacity-100 blur-0" : "opacity-0 blur-md"}`}
       />
     </div>
   );
@@ -60,8 +173,8 @@ const SignedImage = ({ path }: { path: string }) => {
 
 // Memoized so unchanged bubbles don't re-render when a new message arrives or
 // the typing indicator toggles. `cv-chat` skips paint/layout for offscreen rows.
-const MessageBubble = memo(({ m, mine, isLastMine, seen }: {
-  m: Msg; mine: boolean; isLastMine: boolean; seen: boolean;
+const MessageBubble = memo(({ m, mine, isLastMine, seen, onOpenImage }: {
+  m: Msg; mine: boolean; isLastMine: boolean; seen: boolean; onOpenImage: (url: string) => void;
 }) => (
   <div className={`flex cv-chat ${mine ? "justify-end" : "justify-start"}`}>
     <div className={`max-w-[78%] rounded-2xl px-3 py-2 text-sm ${
@@ -71,7 +184,7 @@ const MessageBubble = memo(({ m, mine, isLastMine, seen }: {
     }`}>
       {m.image_url ? (
         <div className="relative">
-          <SignedImage path={m.image_url} />
+          <SignedImage path={m.image_url} onOpen={m.pending ? undefined : onOpenImage} />
           {m.pending && (
             <div className="absolute inset-0 flex items-center justify-center rounded-lg bg-background/40 backdrop-blur-[1px]">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
@@ -104,6 +217,7 @@ const ChatRoom = () => {
   const [myQr, setMyQr] = useState<string | null>(null);
   const [qrConfirmOpen, setQrConfirmOpen] = useState(false);
   const [qrSending, setQrSending] = useState(false);
+  const [viewerUrl, setViewerUrl] = useState<string | null>(null);
   const [otherOnline, setOtherOnline] = useState(false);
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherLastReadAt, setOtherLastReadAt] = useState<string | null>(null);
@@ -393,6 +507,7 @@ const ChatRoom = () => {
                 mine={mine}
                 isLastMine={isLastMine}
                 seen={isLastMine && lastMineReadByOther}
+                onOpenImage={setViewerUrl}
               />
             );
           })
@@ -467,6 +582,8 @@ const ChatRoom = () => {
           <Send className="h-5 w-5" />
         </Button>
       </form>
+
+      {viewerUrl && <ImageViewer url={viewerUrl} onClose={() => setViewerUrl(null)} />}
 
       <Dialog open={qrConfirmOpen} onOpenChange={setQrConfirmOpen}>
         <DialogContent className="max-w-sm rounded-2xl">

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App gradient base (hsl(230 25% 7%)). Used as the window background so any
+         brief gap before the WebView paints is dark, never gray/white. -->
+    <color name="appBackground">#0E1018</color>
+    <color name="colorPrimary">#E0B040</color>
+    <color name="colorPrimaryDark">#0E1018</color>
+    <color name="colorAccent">#E0B040</color>
+</resources>
