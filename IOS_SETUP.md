@@ -8,7 +8,7 @@ console steps below.
 | Thing | Value |
 |-------|-------|
 | Bundle ID | `com.paidsheet.app` (matches Android) |
-| Version | `1.0.1` (`MARKETING_VERSION`), build `1` (`CURRENT_PROJECT_VERSION`) |
+| Version | `1.0.3` (`MARKETING_VERSION`, matches Android `versionName`), build `1` (`CURRENT_PROJECT_VERSION`) |
 | Firebase project | `paidsheet-2a327` |
 | Push | Firebase Cloud Messaging via APNs (existing FCM backend, unchanged) |
 
